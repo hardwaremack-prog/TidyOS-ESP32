@@ -387,6 +387,8 @@ static void handle(WiFiClient & c)
   c.stop();
 }
 
+static volatile bool s_stopNow = false;   // Optimize: close up now, not after 20 s
+
 static void serverTask(void *)
 {
   uint32_t idleSince = 0;
@@ -396,7 +398,8 @@ static void serverTask(void *)
     // not wanted for 20 s: close up and end the task, giving back its 6 KB stack and the socket
     if (want) idleSince = 0;
     else if (!idleSince) idleSince = millis();
-    else if (millis() - idleSince > 20000) {
+    else if (s_stopNow || millis() - idleSince > 20000) {
+      s_stopNow = false;
       if (s_listening) { s_srv.end(); s_listening = false; }
       s_taskStarted = false;
       vTaskDelete(nullptr);          // (nothing with a destructor is alive at this point)
@@ -422,6 +425,20 @@ void fileServerSet(bool on)
 }
 
 bool fileServerOn() { return s_on; }
+
+// Optimize: stop file sharing and the media link until next needed (the saved setting stays, so
+// sharing comes back after a restart, or when it's switched on again). True if it was running.
+bool fileServerPause()
+{
+  if (!s_taskStarted) return false;
+  if (s_media && millis() - s_lastUse < 30000) return false;   // music or a video is playing from it: leave it
+  s_on = false; s_media = false;
+  s_stopNow = true;
+  for (int i = 0; i < 50 && s_taskStarted; ++i) delay(20);
+  if (s_taskStarted) return false;
+  Serial.println("[TidyOS] Optimize: file sharing paused");
+  return true;
+}
 
 // starts it (if needed) and waits up to 1.5 s until it's listening, so the browser's first request finds it
 void fileServerMediaReady()

@@ -923,9 +923,18 @@ void screenHotspot(bool on)
 {
   gSet.hotspot = on;
   if (on) {
-    apStart();
+    // leave the home Wi-Fi first, then start the hotspot fresh. A hotspot still open from before
+    // sits on the router's channel and half-remembers old joins, and phones and PCs then fail the
+    // handshake ("wrong password"); a clean restart puts it back on channel 6.
     WiFi.setAutoReconnect(false);
-    WiFi.disconnect(false);              // (false: keep the hotspot up)
+    WiFi.disconnect(false);
+    if (s_ap) {
+      WiFi.softAPdisconnect(true);
+      s_ap = false;
+      delay(300);
+      Serial.println("[TidyOS] hotspot: restarting it fresh");
+    }
+    apStart();
   } else {
     WiFi.setAutoReconnect(true);
     if (gSet.ssid.length()) WiFi.begin(gSet.ssid.c_str(), gSet.pass.c_str());

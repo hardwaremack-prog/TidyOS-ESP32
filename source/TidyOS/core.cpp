@@ -252,18 +252,27 @@ static int s_ramX = 330;          // where the RAM text starts on the taskbar
 static Rect s_optBtn;             // the Optimize button after it
 static std::string s_optMsg;      // what Optimize did (shown for a few seconds)
 static uint32_t s_optUntil = 0;
-static void optimizeRam()
+// Optimize: let go of everything that isn't needed right now. Shelf messages, the Coms mesh and
+// file sharing are paused (open Messages, switch them on, or restart to bring them back).
+static int optimizeRam()
 {
   size_t before = ramFree();
   WiFi.scanDelete();              // old network lists
   screenTrim();                   // idle web connections; the setup hotspot when it's not needed
-  vTaskDelay(pdMS_TO_TICKS(400)); // closed connections hand their memory back
+  std::string paused;
+  if (msgPause()) paused = "messages";
+  if (fileServerPause()) paused += paused.empty() ? "sharing" : ", sharing";
+  vTaskDelay(pdMS_TO_TICKS(400)); // closed connections and ended tasks hand their memory back
   int freed = ((int)ramFree() - (int)before) / 1024;
-  char b[64];
-  if (freed > 0) snprintf(b, sizeof(b), "Optimized: %dK freed - RAM %uK", freed, (unsigned)(ramFree() / 1024));
+  char b[96];
+  if (freed > 0 && !paused.empty())
+    snprintf(b, sizeof(b), "Optimized: %dK freed (paused %s) - RAM %uK", freed, paused.c_str(), (unsigned)(ramFree() / 1024));
+  else if (freed > 0) snprintf(b, sizeof(b), "Optimized: %dK freed - RAM %uK", freed, (unsigned)(ramFree() / 1024));
   else snprintf(b, sizeof(b), "Already tidy - RAM %uK (close apps to free more)", (unsigned)(ramFree() / 1024));
   s_optMsg = b;
-  s_optUntil = millis() + 5000;
+  s_optUntil = millis() + 6000;
+  Serial.printf("[TidyOS] %s\n", b);
+  return freed;
 }
 static void taskbarRepaint() { if (s_deskCtl) s_deskCtl->repaint(Rect(0, SCREEN_H - 20, SCREEN_W - 1, SCREEN_H - 1)); }
 void taskbarMinimize(uiFrame * f)
@@ -662,6 +671,10 @@ public:
           {
             Serial.printf("[TidyOS] open %s, free RAM %u (biggest %u)\n", ICONS[i].label, (unsigned)ramFree(), (unsigned)ramBiggest());
             int need = appNeedKB(ICONS[i].label);
+            if (!appIsOpen(ICONS[i].label) && (int)(ramFree() / 1024) < need + 10) {
+              optimizeRam();                        // not enough: free what isn't needed, then look again
+              repaint(Rect(0, SCREEN_H - BAR_H, SCREEN_W - 1, SCREEN_H - 1));
+            }
             if (!appIsOpen(ICONS[i].label) && (int)(ramFree() / 1024) < need + 10) {
               char m[100];
               snprintf(m, sizeof(m), "%s needs ~%d KB, %u KB free. Close an app, or pick Black & white at start-up.",

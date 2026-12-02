@@ -2195,6 +2195,7 @@ void openMessages()
     gApp->messageBox("Messages", "Shelf messages are off. Turn them on at start-up.", "OK", nullptr, nullptr, uiMessageBoxIcon::Info);
     return;
   }
+  if (msgPaused()) msgResume();        // Optimize paused it: opening Messages brings it back
   if (!msgStarted()) {
     gApp->messageBox("Messages", "Messages start once TidyOS is on your home Wi-Fi (Settings).", "OK", nullptr, nullptr, uiMessageBoxIcon::Info);
     return;

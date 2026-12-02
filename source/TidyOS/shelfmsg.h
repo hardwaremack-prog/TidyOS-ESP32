@@ -51,5 +51,8 @@ void        comsSetOn(bool on);                // the Switches window (off by de
 int         comsChannel();
 int         comsUnread();
 void        comsMarkRead();
+bool        msgPause();                         // Optimize: stop messaging + mesh to free memory (true if it was on)
+bool        msgPaused();
+void        msgResume();                        // start again after msgPause
 bool        msgStarted();                       // false until msgBegin (HTML5: until on home Wi-Fi)
 void        comsCounts(int & sent, int & heard);   // ESP-NOW frames since start
