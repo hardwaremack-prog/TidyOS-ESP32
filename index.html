@@ -185,6 +185,10 @@
       <tr><td>Classic</td><td>16</td><td>14</td><td>17</td><td>13</td><td>3V3 and GND</td></tr>
     </table>
     <p class="note">The HTML5 edition doesn't drive any VGA pins, which is what frees 19, 18 and 5 for the in-line wiring. Task Manager → Storage shows which wiring it found.</p>
+    <p><b>Little screen (optional):</b> a 0.96" I2C OLED on GND, 3V3, GPIO 22 (SCL) and GPIO 21 (SDA), or plugged straight onto 27 · 14 · 12 · GND with no wires. A <b>bi-color</b> one (yellow strip on top, blue below) wires exactly the same:</p>
+    <img src="docs/oled-bicolor-tidyos-esp32.png" alt="Bi-color OLED on an ESP32: GND to GND, VCC to 3V3, SCL to GPIO 22, SDA to GPIO 21">
+    <img src="docs/oled-bicolor-tidyos-esp32-inline.png" alt="Bi-color OLED plugged in line on 27, 14, 12 and GND">
+    <p class="note">Go by the pin names printed on your screen (some read VCC · GND · SCL · SDA). Plugged in line the screen is turned around, so its yellow strip ends up along the bottom; use the four wires to keep it on top.</p>
   </div>
 
   <div class="card vga-only">
