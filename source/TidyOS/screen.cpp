@@ -849,7 +849,8 @@ static void screenTask(void *)
       if (WiFi.status() == WL_CONNECTED) netMdnsBegin();
       if (!s_listening && (s_ap || WiFi.status() == WL_CONNECTED)) { s_srv.begin(); s_srv.setNoDelay(true); s_listening = true; }
     }
-    if (s_ap) for (int i = 0; i < 4; ++i) s_dns.processNextRequest();   // answer a burst of lookups promptly
+    // (no DNS server: the hotspot has no captive portal, see apStart. Polling the never-started one
+    //  flooded the serial log with "parsePacket(): could not receive data: 9" and wasted time.)
     if (s_listening) pollHttp();
     if (s_view) {
       if (!s_ws.connected() || !pollInput(s_ws)) { dropViewer(); Serial.println("[TidyOS] browser left"); }
