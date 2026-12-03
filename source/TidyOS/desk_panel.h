@@ -331,8 +331,11 @@ static void drawTempGraph(Canvas * cv, int gx, int gy, int gw, int gh)
 static Rect s_tickRect(0, 0, -1, -1);
 static int s_tickIdx = 0, s_tickPos = 0, s_tickPx = 0, s_tickPhase = 0;   // phase 0 wait, 1 slide, 2 wait at the end
 static uint32_t s_tickAt = 0;
+static bool s_tickRev = false;   // turned round by tapping the NEWS tag (remembered)
+// the tag is a button: its arrow shows which way the headlines run, and tapping it turns them round
+static const char * newsTag() { return s_tickRev ? "NEWS >" : "< NEWS"; }
 static Rect newsTickerRect() { return s_tickRect; }
-static int tickTextX(Canvas * cv) { return s_tickRect.X1 + 9 + cv->textExtent(&FONT_std_12, "NEWS") + 12; }
+static int tickTextX(Canvas * cv) { return s_tickRect.X1 + 9 + cv->textExtent(&FONT_std_12, newsTag()) + 12; }
 static void drawNewsTicker(Canvas * cv)
 {
   Rect k = s_tickRect;
@@ -355,10 +358,10 @@ static void drawNewsTicker(Canvas * cv)
   cv->setBrushColor(T.win);                         // tidy edges: the letter sliding out on the left
   cv->fillRectangle(k.X1, k.Y1, xs - 1, k.Y2);
   cv->fillRectangle(xe + 1, k.Y1, k.X2, k.Y2);
-  int x0 = k.X1 + 9, tw = cv->textExtent(f, "NEWS");          // the NEWS tag, with which headline this is
+  int x0 = k.X1 + 9, tw = cv->textExtent(f, newsTag());      // the NEWS tag, with which headline this is
   cv->setBrushColor(T.accent); cv->setPenColor(T.accentText);
   cv->fillRectangle(x0 - 3, k.Y1 + 1, x0 + tw + 2, k.Y2 - 1);
-  cv->drawText(f, x0, k.Y1 + 2, "NEWS");
+  cv->drawText(f, x0, k.Y1 + 2, newsTag());
   cv->setBrushColor(T.win); cv->setPenColor(T.text);
   for (int i = 0; i < s_newsCount; ++i) {            // little dots under the tag: which one
     int dx = x0 + i * 6 - 1;
@@ -367,12 +370,11 @@ static void drawNewsTicker(Canvas * cv)
 }
 // tapping the NEWS tag turns the scroll around: the headline then starts at its end and slides back to
 // its start, and the headlines go the other way round (remembered)
-static bool s_tickRev = false;
 static Rect newsTagRect(Canvas * cv)
 {
   if (s_tickRect.X2 <= s_tickRect.X1) return Rect(0, 0, -1, -1);
   int x0 = s_tickRect.X1 + 9;
-  return Rect(x0 - 3, s_tickRect.Y1, x0 + cv->textExtent(&FONT_std_12, "NEWS") + 2, s_tickRect.Y2);
+  return Rect(x0 - 3, s_tickRect.Y1, x0 + cv->textExtent(&FONT_std_12, newsTag()) + 2, s_tickRect.Y2);
 }
 // where a headline starts: its beginning, or (turned round) as far along as it goes
 static void tickStart(Canvas * cv)
@@ -495,7 +497,11 @@ static void drawDeskPanel(Canvas * cv)
 {
   Rect r = deskPanelRect();
   cv->setBrushColor(T.win);
-  cv->fillRectangle(r.X1, r.Y1, r.X2, r.Y2);
+  // everything but the map: the map paints every one of its own pixels, so it's drawn over in place. (Blanking it
+  // first left it empty for a moment while it was redrawn, and the browser could catch it like that: the map
+  // flashed, or a white strip showed in it until the next change. Same fix as TidyOS Pro 3.4.8.)
+  cv->fillRectangle(r.X1, r.Y1, r.X2, r.Y2 - 126);
+  cv->fillRectangle(r.X1, r.Y2 - 3, r.X2, r.Y2);
   cv->setPenColor(T.text);
   cv->drawRectangle(r.X1, r.Y1, r.X2, r.Y2);
   int x = r.X1 + 10, y = r.Y1 + 6;
@@ -503,6 +509,7 @@ static void drawDeskPanel(Canvas * cv)
   time_t now = time(nullptr);
   cv->setPenColor(T.text); cv->setBrushColor(T.win);
   if (now < 1600000000) {
+    cv->fillRectangle(r.X1 + 1, r.Y2 - 126, r.X2 - 1, r.Y2 - 3);    // (no map yet)
     cv->drawText(&FONT_std_16, x, y + 6, "Waiting for the clock...");
     return;
   }
