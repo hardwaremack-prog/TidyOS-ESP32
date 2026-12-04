@@ -429,7 +429,17 @@ public:
     std::string p = askFile("Open vault (.latch)", "Open", "", path.empty() ? documentsDir() : dirOf(path));
     if (p.empty()) return;
     long sz = fileSize(p.c_str());
-    if (sz <= 0 || (size_t)sz * 3 + 30000 > ramBiggest()) { gApp->messageBox("Latch", "That vault is too big for the free memory (close other apps).", "OK", nullptr, nullptr, uiMessageBoxIcon::Error); return; }
+    // What opening really takes: the file in one piece (the biggest single block), and about three times its
+    // size altogether (the file, its decoded copy, the unlocked text) plus ~12 KB for the key work and its
+    // window. (It used to ask for all of that, +30 KB, as ONE piece - more than the board ever has free.)
+    size_t needAll = (size_t)sz * 3 + 12000, needBlock = (size_t)sz + 2048;
+    if (sz <= 0 || needAll > ramFree() || needBlock > ramBiggest()) {
+      char m[160];
+      snprintf(m, sizeof(m), "Not enough free memory to open this vault: it needs about %u KB (%u KB free now). Close other apps or press Optimize.",
+               (unsigned)((needAll + 1023) / 1024), (unsigned)(ramFree() / 1024));
+      gApp->messageBox("Latch", m, "OK", nullptr, nullptr, uiMessageBoxIcon::Error);
+      return;
+    }
     std::string file;
     if (!readFileStr(p.c_str(), file, sz + 16)) { gApp->messageBox("Latch", "Couldn't read that file.", "OK", nullptr, nullptr, uiMessageBoxIcon::Error); return; }
     std::string fmt, saltB, ivB, dataB; long iter = 0;
