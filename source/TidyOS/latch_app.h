@@ -374,7 +374,9 @@ public:
   uint32_t lastUse = 0;
   uiListBox * list;
   uiTextEdit * fTitle, * fUser, * fPass, * fUrl, * fNotes, * fExp, * search;
-  uiButton * groupBtn, * showBtn, * entryGroupBtn;
+  uiButton * showBtn;
+  uiComboBox * groupBox, * entryGroupBox;   // dropdowns: which group the list shows, and this entry's group
+  bool m_fillingGroups = false;
   uiLabel * status, * nameLbl;
   int entryGroup = 0;
 
@@ -385,8 +387,9 @@ public:
     button("Lock", cx + 188, cy, 50)->onClick = [this]() { lock(); };
     nameLbl = label("No vault open", cx + 246, cy + 3, 360, 18);
     int y = cy + 30;
-    groupBtn = button("All entries", cx, y, 160);
-    groupBtn->onClick = [this]() { nextGroup(); };
+    groupBox = combo(cx, y, 160, 200);
+    groupBox->onChange = [this]() { if (!m_fillingGroups) setGroup(groupBox->selectedItem() - 1); };
+    groupBox->setText("All entries");
     search = edit("", cx + 166, y, 80);
     search->onChange = [this]() { fill(); };
     list = S(new uiListBox(this, Point(cx, y + 28), Size(246, 300)));
@@ -406,8 +409,8 @@ public:
     row("Expires", y + 150); fExp = edit("", rx + lw, y + 150, 110);
     label("YYYY-MM-DD", rx + lw + 116, y + 154, 100, 16)->labelStyle().textFont = &FONT_std_12;
     row("Group", y + 180);
-    entryGroupBtn = button("", rx + lw, y + 180, 160);
-    entryGroupBtn->onClick = [this]() { if (!v.groups.empty()) { entryGroup = (entryGroup + 1) % v.groups.size(); showEntryGroup(); } };
+    entryGroupBox = combo(rx + lw, y + 180, 180, 140);
+    entryGroupBox->onChange = [this]() { int i = entryGroupBox->selectedItem(); if (!m_fillingGroups && i >= 0 && i < (int)v.groups.size()) { touch(); entryGroup = i; } };
     button("Add new", rx, y + 216, 80, 26)->onClick = [this]() { newEntry(); };
     button("Save", rx + 86, y + 216, 106, 26)->onClick = [this]() { apply(); if (v.open && dirty) save(); };   // keeps it and writes the vault
     button("Delete", rx + 198, y + 216, 70, 26)->onClick = [this]() { del(); };
@@ -433,6 +436,7 @@ public:
     memset(v.key, 0, 32);
     shown.clear();
     list->items().clear(); list->repaint();
+    group = -1; fillGroups();                    // (locked: the group names go too)
     clearFields();
   }
   void lock() {
@@ -501,10 +505,43 @@ public:
   }
   size_t saltLen = 16;
 
+  // a dropdown in the theme's colours (pick only - no typing)
+  uiComboBox * combo(int x, int y, int w, int listH) {
+    auto c = new uiComboBox(this, Point(x, y), Size(w, 22), listH);
+    c->items().takeStrings();
+    c->textEditProps().allowEdit = false;
+    c->textEditStyle().backgroundColor = c->textEditStyle().mouseOverBackgroundColor = c->textEditStyle().focusedBackgroundColor = T.win;
+    c->textEditStyle().textColor = T.text;
+    c->listBoxStyle().backgroundColor = c->listBoxStyle().focusedBackgroundColor = T.win;
+    c->listBoxStyle().selectedBackgroundColor = c->listBoxStyle().focusedSelectedBackgroundColor = T.accent;
+    c->listBoxStyle().textColor = T.text;
+    c->listBoxStyle().selectedTextColor = T.accentText;
+    c->comboBoxStyle().buttonBackgroundColor = T.face;
+    c->comboBoxStyle().buttonColor = T.text;
+    return c;
+  }
+  void fillGroups() {
+    m_fillingGroups = true;
+    groupBox->items().clear(); entryGroupBox->items().clear();
+    groupBox->items().append("All entries");
+    for (auto & g : v.groups) { groupBox->items().append(g.name.c_str()); entryGroupBox->items().append(g.name.c_str()); }
+    groupBox->selectItem(v.open ? group + 1 : 0);
+    if (!v.open) groupBox->setText("All entries");
+    m_fillingGroups = false;
+    groupBox->repaint(); entryGroupBox->repaint();
+  }
+  void setGroup(int g) {
+    if (!v.open) return;
+    touch();
+    group = g >= 0 && g < (int)v.groups.size() ? g : -1;
+    fill();
+  }
+
   void opened() {
     touch();
     nameLbl->setText((v.name + "  (" + baseName(path.empty() ? std::string("not saved yet") : path) + ")").c_str()); nameLbl->repaint();
-    groupBtn->setText("All entries"); groupBtn->repaint();
+    group = -1;
+    fillGroups();
     fill();
     clearFields();
     char b[64]; snprintf(b, sizeof(b), "%d entries. Locks itself after 5 minutes without use.", (int)v.entries.size());
@@ -566,7 +603,7 @@ public:
     if (!v.open) return;
     touch();
     group = group + 1 >= (int)v.groups.size() ? -1 : group + 1;
-    groupBtn->setText(group < 0 ? "All entries" : v.groups[group].name.c_str()); groupBtn->repaint();
+    m_fillingGroups = true; groupBox->selectItem(group + 1); m_fillingGroups = false;
     fill();
   }
 
@@ -589,7 +626,10 @@ public:
   }
 
   void showEntryGroup() {
-    entryGroupBtn->setText(v.groups.empty() ? "" : v.groups[entryGroup].name.c_str()); entryGroupBtn->repaint();
+    m_fillingGroups = true;
+    if (v.groups.empty()) entryGroupBox->setText(""); else entryGroupBox->selectItem(entryGroup);
+    m_fillingGroups = false;
+    entryGroupBox->repaint();
   }
   void pick(int i) {
     touch();
