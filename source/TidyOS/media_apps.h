@@ -2,7 +2,7 @@
 // ====================================================================== Pictures + Music
 // (included from apps.cpp)
 //
-// Pictures: shows JPEG and BMP files dithered to the screen's colours, like a classic Mac.
+// Pictures: shows JPEG, PNG and BMP files dithered to the screen's colours, like a classic Mac.
 // The picture is decoded once into a cache file (one byte per pixel, on the SD card when
 // it's on), and the window draws from that file - so a picture takes no RAM after loading.
 // In the HTML5 edition "Full colour" opens the original in the browser.
@@ -11,6 +11,7 @@
 // TidyOS streams the file from the card and tells the page what to play.
 
 #include "esp32/rom/tjpgd.h"
+#include "png_read.h"
 #include "screen.h"
 #include "fileserver.h"
 
@@ -21,7 +22,7 @@ static std::string pvCache() { return dataPath("view.raw"); }
 static bool isPictureFile(const char * n)
 {
   const char * e = fileExt(n);
-  return !strcmp(e, "jpg") || !strcmp(e, "jpeg") || !strcmp(e, "bmp");
+  return !strcmp(e, "jpg") || !strcmp(e, "jpeg") || !strcmp(e, "bmp") || !strcmp(e, "png");
 }
 static bool isMusicFile(const char * n)
 {
@@ -64,7 +65,7 @@ static std::string mediaFolder(bool midi)
       if (t) { closedir(t); return midi ? D[i] : M[i]; }
     }
   }
-  return documentsDir();
+  return flashFolder("Music");                       // the internal flash: one Music folder for both
 }
 
 // ---- dithering to the running palette (ordered 4x4 Bayer)
@@ -160,6 +161,32 @@ static std::string pvDecode(const std::string & path, int & outW, int & outH, in
       free(j.stripe);
     }
     free(work);
+  } else if (!strcmp(e, "png")) {                   // PNG: row by row, shrunk to fit and dithered like the rest
+    float sc = 1; int W = 0, H = 0, ow = 0, oh = 0, next = 0;
+    uint8_t * line = nullptr; FILE * out = nullptr;
+    Ditherer dz;
+    err = pngr::read(f, [&](int w, int hh) {
+      srcW = W = w; srcH = H = hh;
+      sc = fmaxf(1.0f, fmaxf((float)w / PV_W, (float)hh / PV_H));
+      ow = imax(1, (int)(w / sc)); oh = imax(1, (int)(hh / sc));
+      line = (uint8_t *)malloc(ow);
+      out = fopen(pvCache().c_str(), "wb");
+      if (!line || !out) return false;
+      uint16_t hd[2] = { (uint16_t)ow, (uint16_t)oh };
+      fwrite(hd, 2, 2, out);
+      return true;
+    }, [&](int y, const uint8_t * rgb) {
+      while (next < oh && imin(H - 1, (int)(next * sc)) <= y) {
+        for (int ox = 0; ox < ow; ++ox) { const uint8_t * q = rgb + imin(W - 1, (int)(ox * sc)) * 3; line[ox] = dz.px(ox, next, q[0], q[1], q[2]); }
+        fwrite(line, 1, ow, out);
+        ++next;
+      }
+      if ((y & 15) == 15) vTaskDelay(1);
+    });
+    if (err.empty() && (!line || !out)) err = !out && line ? "Can't write the picture cache." : "Not enough memory to open this picture.";
+    outW = ow; outH = oh;
+    if (out) fclose(out);
+    free(line);
   } else {                                           // BMP
     uint8_t h[54];
     if (fread(h, 1, 54, f) != 54 || h[0] != 'B' || h[1] != 'M') err = "That isn't a BMP picture.";
@@ -235,7 +262,7 @@ public:
     cv->fillRectangle(clip);
     if (w <= 0 || h <= 0) {
       cv->setPenColor(T.shadow);
-      cv->drawText(&FONT_std_14, cr.X1 + 20, cr.Y1 + 20, "Open a .jpg or .bmp picture.");
+      cv->drawText(&FONT_std_14, cr.X1 + 20, cr.Y1 + 20, "Open a .jpg, .png or .bmp picture.");
       return;
     }
     int dw = imin(w, PV_W), dh = imin(h, PV_H);

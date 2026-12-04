@@ -93,6 +93,32 @@ static std::string joinPath(const char * dir, const char * name)
 // ---------------------------------------------------------------- file picker
 // A light file dialog: the list reads the folder from the card each time it draws, so no
 // list of files is kept in memory (FabGL's own dialog needed ~10 KB and often wasn't usable).
+// Lists a folder (hidden "." names left out). The internal flash (SPIFFS) has no real folders: a file
+// "Pictures/x.png" is just a name with a slash in it (and an empty "Pictures/.Pictures" keeps an empty
+// folder). There the first part of such names shows as one folder, so flash folders look like any others.
+static void forEachEntry(const std::string & dir, std::function<bool(const char *, bool)> cb)
+{
+  DIR * d = opendir(dir.c_str());
+  if (!d) return;
+  bool flash = dir.compare(0, strlen(FLASH_MOUNT), FLASH_MOUNT) == 0;
+  std::vector<std::string> seen;
+  struct dirent * e;
+  while ((e = readdir(d)) != nullptr) {
+    const char * nm = e->d_name;
+    const char * sl = flash ? strchr(nm, '/') : nullptr;
+    if (sl) {
+      std::string f(nm, sl - nm);
+      if (f.empty() || f[0] == '.' || std::find(seen.begin(), seen.end(), f) != seen.end()) continue;
+      seen.push_back(f);
+      if (!cb(f.c_str(), true)) break;
+      continue;
+    }
+    if (nm[0] == '.') continue;
+    if (!cb(nm, e->d_type == DT_DIR)) break;
+  }
+  closedir(d);
+}
+
 class FileList : public uiControl {
 public:
   static const int RH = 18;
@@ -116,24 +142,13 @@ public:
   // entry i (".." first when there is a parent folder); streams the folder every time
   bool entry(int i, std::string & name, bool & isDir) {
     if (hasUp()) { if (i == 0) { name = ".."; isDir = true; return true; } --i; }
-    DIR * d = opendir(dir.c_str());
-    if (!d) return false;
-    struct dirent * e;
     bool found = false;
-    while ((e = readdir(d)) != nullptr) {
-      if (e->d_name[0] == '.') continue;
-      if (i-- == 0) { name = e->d_name; isDir = e->d_type == DT_DIR; found = true; break; }
-    }
-    closedir(d);
+    forEachEntry(dir, [&](const char * nm, bool dirp) { if (i-- == 0) { name = nm; isDir = dirp; found = true; return false; } return true; });
     return found;
   }
   int countAll() {
     int n = hasUp() ? 1 : 0;
-    DIR * d = opendir(dir.c_str());
-    if (!d) return n;
-    struct dirent * e;
-    while ((e = readdir(d)) != nullptr) if (e->d_name[0] != '.') ++n;
-    closedir(d);
+    forEachEntry(dir, [&](const char *, bool) { ++n; return true; });
     return n;
   }
   void setDir(const std::string & d) { if (d != dir) marked.clear(); dir = d; top = 0; sel = -1; count = countAll(); repaint(); }
@@ -164,17 +179,13 @@ public:
           ++row;
         };
         if (hasUp()) { if (skip > 0) --skip; else drawRow("..", true); ++idx; }
-        DIR * d = opendir(dir.c_str());
-        if (d) {
-          struct dirent * en;
-          while (row < rows() && (en = readdir(d)) != nullptr) {
-            if (en->d_name[0] == '.') continue;
-            if (skip > 0) { --skip; ++idx; continue; }
-            drawRow(en->d_name, en->d_type == DT_DIR);
-            ++idx;
-          }
-          closedir(d);
-        }
+        forEachEntry(dir, [&](const char * nm, bool dirp) {
+          if (row >= rows()) return false;
+          if (skip > 0) { --skip; ++idx; return true; }
+          drawRow(nm, dirp);
+          ++idx;
+          return true;
+        });
         if (count == 0 || (count == 1 && hasUp() && row <= 1)) {
           cv->setPenColor(T.shadow); cv->setBrushColor(T.win);
           cv->drawText(&FONT_std_12, cr.X1 + 6, cr.Y1 + row * RH + 4, "(no files here)");
@@ -1655,7 +1666,7 @@ public:
   void newFolder() {
     char n[32] = "";
     if (gApp->inputBox("New folder", "Name", n, sizeof(n) - 1, "Create", "Cancel") == uiMessageBoxResult::Button1 && n[0]) {
-      mkdir(joinPath(fl->dir.c_str(), n).c_str(), 0775);
+      makeFolder(joinPath(fl->dir.c_str(), n));
       fl->setDir(fl->dir);
     }
   }
@@ -1665,7 +1676,10 @@ public:
     char n[48];
     strlcpy(n, selName.c_str(), sizeof(n));
     if (gApp->inputBox("Rename", "New name", n, sizeof(n) - 1, "Rename", "Cancel") == uiMessageBoxResult::Button1 && n[0]) {
-      ::rename(selPath().c_str(), joinPath(fl->dir.c_str(), n).c_str());
+      if (::rename(selPath().c_str(), joinPath(fl->dir.c_str(), n).c_str()) != 0)
+        gApp->messageBox("Rename", fl->dir.compare(0, strlen(FLASH_MOUNT), FLASH_MOUNT) == 0
+                         ? "Couldn't rename it. On the internal flash a name can be 31 characters with its folder, and folders can't be renamed."
+                         : "Couldn't rename it.", "OK", nullptr, nullptr, uiMessageBoxIcon::Warning);
       selName = n;
       fl->setDir(fl->dir);
       updateInfo();
@@ -1746,7 +1760,7 @@ public:
     if (selName.empty()) return;
     std::string q = std::string("Delete \"") + selName + "\"?";
     if (gApp->messageBox("Delete", q.c_str(), "Delete", "Cancel", nullptr, uiMessageBoxIcon::Warning) == uiMessageBoxResult::Button1) {
-      if (remove(selPath().c_str()) != 0) rmdir(selPath().c_str());
+      if (remove(selPath().c_str()) != 0) removeFolder(selPath());
       selName.clear();
       fl->setDir(fl->dir);
       updateInfo();

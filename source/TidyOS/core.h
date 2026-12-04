@@ -57,7 +57,8 @@ struct Settings {
   bool oledSleep = true;  // the little OLED goes off after 5 minutes (BOOT wakes it)
   bool oledOn = true;
   bool newsOn = true;     // the news headlines on the desktop panel
-  bool cpuGraph = true;   // the CPU history box by the clock     // the little OLED at all (start-up switch: off saves ~5 KB)
+  bool cpuGraph = true;   // the CPU history box by the clock
+  bool shotFlash = false; // screenshots to the internal flash even with the SD card on     // the little OLED at all (start-up switch: off saves ~5 KB)
   bool tidyBands = false; // Tidy: shade every other row
   bool hotspot = false;   // keep the TidyOS hotspot running (devices join TidyOS directly)
   bool tidyFreeze = false;// Tidy: keep row 1 at the top
@@ -78,6 +79,9 @@ bool ramForMedia();                        // core.cpp: room for the music/pictu
 // ---------------------------------------------------------------- storage
 // Where TidyOS keeps its own data files ("/SD/tidyos" or "/flash")
 std::string dataPath(const char * name);
+std::string flashFolder(const char * name);   // /flash/<name> (made if needed): Docs, Music, Pictures
+bool makeFolder(const std::string & path);    // works on the flash too (no real folders there)
+bool removeFolder(const std::string & path);
 std::string documentsDir();               // default folder for user documents
 bool  sdTurnOn();                          // mount the card now (and from now on); false if not found
 void  sdTurnOff();                         // unmount it now (and from now on); files go to internal flash

@@ -65,6 +65,7 @@ void settingsLoad()
   gSet.oledOn    = s_prefs.getBool("oledon", true);
   gSet.newsOn    = s_prefs.getBool("newson", true);
   gSet.cpuGraph  = s_prefs.getBool("cpugraph", true);
+  gSet.shotFlash = s_prefs.getBool("shotflash", false);
   gSet.shelfOn   = s_prefs.getBool("shelf", false);
   gSet.tidyBands = s_prefs.getBool("tbands", false);
   gSet.tidyFreeze = s_prefs.getBool("tfreeze", false);
@@ -97,6 +98,7 @@ void settingsSave()
   s_prefs.putBool("oledon", gSet.oledOn);
   s_prefs.putBool("newson", gSet.newsOn);
   s_prefs.putBool("cpugraph", gSet.cpuGraph);
+  s_prefs.putBool("shotflash", gSet.shotFlash);
   s_prefs.putBool("shelf", gSet.shelfOn);
   s_prefs.putBool("tbands", gSet.tidyBands);
   s_prefs.putBool("tfreeze", gSet.tidyFreeze);
@@ -118,10 +120,47 @@ std::string dataPath(const char * name)
   return std::string(FLASH_MOUNT "/") + name;
 }
 
+// The internal flash (SPIFFS) has no real folders: "Pictures/x.png" is just a file name with a slash. A
+// folder is kept by an empty "Pictures/.Pictures" (the way FabGL does it), and Files shows the first part
+// of such names as a folder. Names there are short: 31 characters, folder included.
+static bool isFlashPath(const std::string & p) { return p.compare(0, strlen(FLASH_MOUNT), FLASH_MOUNT) == 0; }
+bool makeFolder(const std::string & path)
+{
+  if (!isFlashPath(path)) return mkdir(path.c_str(), 0775) == 0;
+  size_t sl = path.find_last_of('/');
+  std::string keep = path + "/." + path.substr(sl + 1);
+  FILE * f = fopen(keep.c_str(), "rb");
+  if (f) { fclose(f); return true; }
+  f = fopen(keep.c_str(), "wb");
+  if (!f) return false;
+  fclose(f);
+  return true;
+}
+bool removeFolder(const std::string & path)
+{
+  if (!isFlashPath(path)) return rmdir(path.c_str()) == 0;
+  DIR * d = opendir(path.c_str());               // everything named "folder/..."
+  if (!d) return false;
+  std::vector<std::string> names;
+  struct dirent * e;
+  while ((e = readdir(d)) != nullptr) names.push_back(e->d_name);
+  closedir(d);
+  bool ok = true;
+  for (auto & n : names) if (remove((path + "/" + n).c_str()) != 0) ok = false;
+  return ok;
+}
+// a folder on the internal flash (made if it isn't there): Docs, Music, Pictures
+std::string flashFolder(const char * name)
+{
+  std::string p = std::string(FLASH_MOUNT "/") + name;
+  makeFolder(p);
+  return p;
+}
+
 std::string documentsDir()
 {
   if (gSDMounted) return SD_MOUNT "/Documents";
-  return FLASH_MOUNT;
+  return gFlashMounted ? flashFolder("Docs") : FLASH_MOUNT;
 }
 
 bool readFileStr(const char * path, std::string & out, size_t maxLen)
