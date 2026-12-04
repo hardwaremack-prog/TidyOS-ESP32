@@ -15,6 +15,7 @@
 #include <SD.h>
 #include "driver/gpio.h"
 #include "esp_bt.h"
+#include "esp_freertos_hooks.h"
 #include "core.h"
 #include "stream.h"
 #include "input.h"
@@ -251,6 +252,38 @@ void setSavedLight(uiLabel * l, bool saved)
 static std::vector<uiFrame *> s_minimized;
 static uiControl * s_deskCtl = nullptr;
 static int s_ramX = 330;          // where the RAM text starts on the taskbar
+// ---- the taskbar's CPU history: each core's idle task counts while it has nothing to do; a second with
+// fewer counts than the quietest second seen = that much busier. 40 seconds kept (one byte each).
+static volatile uint32_t s_cpuIdle[2] = { 0, 0 };
+static bool cpuIdle0() { s_cpuIdle[0]++; return false; }
+static bool cpuIdle1() { s_cpuIdle[1]++; return false; }
+static const int CPU_HIST = 40;
+static uint8_t s_cpuHist[CPU_HIST];             // percent, oldest first
+static Rect s_cpuBox;                           // where it's drawn (a click opens Task Manager)
+static void cpuSample()                         // once a second
+{
+  static uint32_t last[2] = { 0, 0 };
+  static float most[2] = { 0, 0 };
+  static bool started = false;
+  if (!started) {
+    started = true;
+    esp_register_freertos_idle_hook_for_cpu(cpuIdle0, 0);
+    esp_register_freertos_idle_hook_for_cpu(cpuIdle1, 1);
+    last[0] = s_cpuIdle[0]; last[1] = s_cpuIdle[1];
+    return;
+  }
+  float sum = 0;
+  for (int c = 0; c < 2; ++c) {
+    uint32_t now = s_cpuIdle[c], d = now - last[c];
+    last[c] = now;
+    if (d > most[c]) most[c] = d;
+    sum += most[c] > 1 ? 100.0f * (1.0f - d / most[c]) : 0;
+    most[c] *= 0.9995f;                         // slowly forget, in case the quietest second was unusual
+  }
+  memmove(s_cpuHist, s_cpuHist + 1, CPU_HIST - 1);
+  s_cpuHist[CPU_HIST - 1] = (uint8_t)imax(0, imin(100, (int)(sum / 2 + 0.5f)));
+}
+
 static Rect s_optBtn;             // the Optimize button after it
 static std::string s_optMsg;      // what Optimize did (shown for a few seconds)
 static uint32_t s_optUntil = 0;
@@ -613,6 +646,7 @@ public:
       case UIEVT_MOUSEBUTTONDOWN:
         if (event->params.mouse.changedButton == 1) {
           int mx = event->params.mouse.status.X, my = event->params.mouse.status.Y;
+          if (my >= SCREEN_H - BAR_H && s_cpuBox.X2 > 0 && mx >= s_cpuBox.X1 && mx <= s_cpuBox.X2) { openSystem(); break; }   // CPU box: Task Manager
           if (my >= SCREEN_H - BAR_H && mx >= s_optBtn.X1 && mx <= s_optBtn.X2 && s_optBtn.X2 > 0) {
             optimizeRam();
             repaint(Rect(0, SCREEN_H - BAR_H, SCREEN_W - 1, SCREEN_H - 1));
@@ -742,6 +776,7 @@ public:
         if (++m_tick % 10) break;                   // the rest once a second (timer: 100 ms)
         netTick();
         oledTick();
+        cpuSample();
         gHeapSnap = ramFree(); gMinHeapSnap = ramLowest();
         if (m_tick % 300 == 0) Serial.printf("[TidyOS] still running: up %us, free RAM %uK (biggest %uK), %s, hotspot devices %d, browser %s\n",
                                              (unsigned)(millis() / 1000), (unsigned)(gHeapSnap / 1024), (unsigned)(ramBiggest() / 1024),
@@ -851,7 +886,7 @@ private:
   void taskSlots(Canvas * cv, const char * ramText, int & x1, int & x2, std::vector<Rect> & out) {
     int by = SCREEN_H - BAR_H;
     x1 = s_optBtn.X2 > 0 ? s_optBtn.X2 + 8 : s_ramX + cv->textExtent(&FONT_std_12, ramText) + 10;
-    x2 = SCREEN_W - cv->textExtent(&FONT_std_14, "12:00 PM") - 16;
+    x2 = SCREEN_W - cv->textExtent(&FONT_std_14, "12:00:00 PM") - 16 - (CPU_HIST + 12);   // (clock, CPU box)
     int n = s_minimized.size();
     if (!n || x2 - x1 < 30) return;
     int w = imin(80, (x2 - x1) / n);
@@ -1015,6 +1050,21 @@ private:
       }
       int w = cv->textExtent(&FONT_std_14, b);
       cv->drawText(&FONT_std_14, SCREEN_W - w - 8, by + 3, b);
+      {                                                   // CPU history, left of the clock
+        int cw = cv->textExtent(&FONT_std_14, "12:00:00 PM");
+        int x1 = SCREEN_W - cw - 16 - (CPU_HIST + 2), y1 = by + 3, y2 = SCREEN_H - 3, h = y2 - y1 - 1;
+        s_cpuBox = Rect(x1, y1, x1 + CPU_HIST + 1, y2);
+        cv->setBrushColor(T.win);
+        cv->fillRectangle(s_cpuBox.X1, s_cpuBox.Y1, s_cpuBox.X2, s_cpuBox.Y2);
+        cv->setPenColor(T.accent);
+        for (int i = 0; i < CPU_HIST; ++i) {
+          int v = s_cpuHist[i] * h / 100;
+          if (v > 0) cv->drawLine(x1 + 1 + i, y2 - 1, x1 + 1 + i, y2 - v);
+        }
+        cv->setPenColor(T.shadow);
+        cv->drawRectangle(s_cpuBox.X1, s_cpuBox.Y1, s_cpuBox.X2, s_cpuBox.Y2);
+        cv->setPenColor(T.text);
+      }
     }
   }
 };
