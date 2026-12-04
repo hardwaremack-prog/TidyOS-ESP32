@@ -138,7 +138,7 @@ function lost(){if(!ws)return;var w=ws;ws=null;w.onclose=w.onmessage=null;try{w.
 // TidyOS says something at least once a second. Silence means the network went away under us (joining the
 // home Wi-Fi moves the hotspot to the router's channel and drops this device) without the browser noticing:
 // don't sit on a frozen picture, say so and show where TidyOS went.
-var lastRx=0;setInterval(function(){if(ws&&ws.readyState==1&&Date.now()-lastRx>6000)lost();},1000);
+var lastRx=0;setInterval(function(){if(ws&&ws.readyState==1&&Date.now()-lastRx>10000)lost();},1000);
 // Lost TidyOS (it joined your Wi-Fi, or switched to its hotspot): the yellow bar with links to where it went,
 // and this page goes there by itself as soon as this device can reach it.
 var goT=null;
