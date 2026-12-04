@@ -529,7 +529,9 @@ public:
     LGroup bin; bin.id = latchUid(); bin.name = "Recycle Bin"; bin.icon = "\xF0\x9F\x97\x91\xEF\xB8\x8F"; bin.bin = true; v.groups.push_back(bin);
     v.open = true; path.clear(); dirty = true;
     opened();
-    say("New vault. Add entries, then Save it (pick a name ending in .latch).");
+    // saved straight away: pick where it goes now, so the vault file exists from the start
+    if (save()) say("New vault saved. Add new, fill in the boxes, then Save.");
+    else say("New vault - not saved yet. Save picks where it goes (a name ending in .latch).");
   }
 
   bool save() {
