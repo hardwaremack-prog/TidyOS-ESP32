@@ -62,6 +62,19 @@ jobs:
       - name: Build
         run: pio run -e nodemcu-32s-html5
 
+      # The symbols for this build (firmware.elf): turns a crash log's addresses into function names.
+      # Kept 90 days under the run's Artifacts; its SHA256 starts with the "ELF file SHA256" a crash prints.
+      - name: Keep the symbols for crash lookups
+        run: |
+          V=$(sed -n 's/.*TIDYOS_VERSION "\(.*\)".*/\1/p' source/TidyOS/config.h)
+          echo "TIDYOS_VER=$V" >> $GITHUB_ENV
+          sha256sum .pio/build/nodemcu-32s-html5/firmware.elf
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tidyos-${{ env.TIDYOS_VER }}-elf
+          path: .pio/build/nodemcu-32s-html5/firmware.elf
+          retention-days: 90
+
       - name: Put the firmware in place for the flasher
         run: |
           set -e
