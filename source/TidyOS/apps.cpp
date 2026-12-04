@@ -3382,19 +3382,22 @@ void openPing()
 //   SD card        ~23 KB  (card driver + file system). Off: files go to internal flash.
 //   Wireless mesh  a few KB (ESP-NOW for The Shelf's Coms mesh)
 //   Blue light     ~2 KB   (the little task that fades it)
+//   OLED screen    ~5 KB   (its task and the I2C driver)
 
 #include "led.h"
+void oledBegin();     // oled.h (built into core.cpp)
+void oledStop();
 
 class SwitchesApp : public AppFrame {
 public:
   static AppFrame * inst;
-  uiButton * sw[4];
-  uiLabel  * note[4];
+  uiButton * sw[5];
+  uiLabel  * note[5];
   uiLabel  * sdInfo, * mem;
 
-  SwitchesApp() : AppFrame("Switches", Point(110, 50), Size(420, 360), &inst) {
-    static const char * names[4] = { "SD card", "Wireless mesh", "Blue light", "OLED sleep" };
-    for (int i = 0; i < 4; ++i) {
+  SwitchesApp() : AppFrame("Switches", Point(110, 14), Size(420, 440), &inst) {
+    static const char * names[5] = { "SD card", "Wireless mesh", "Blue light", "OLED sleep", "OLED screen" };
+    for (int i = 0; i < 5; ++i) {
       int y = cy + 4 + (i ? 20 + i * 70 : 0);       // (room under the SD card for its free space)
       auto l = label(names[i], cx + 4, y + 8, 150, 24);
       l->labelStyle().textFont = &FONT_std_18;
@@ -3406,7 +3409,7 @@ public:
     }
     sdInfo = label("", cx + 4, cy + 4 + 62, 400, 18);
     sdInfo->labelStyle().textFont = &FONT_std_12;
-    mem = label("", cx + 4, cy + 300, 400, 18);
+    mem = label("", cx + 4, cy + 372, 400, 18);
     mem->labelStyle().textFont = &FONT_std_12;
     refresh();
     startTimer(1000);
@@ -3437,9 +3440,17 @@ public:
       gSet.ledOn = !gSet.ledOn;
       settingsSave();
       ledSetOn(gSet.ledOn);
-    } else {
+    } else if (i == 3) {
       gSet.oledSleep = !gSet.oledSleep;
       settingsSave();
+    } else {
+      if (!gSet.oledOn && ramFree() < 15000) {
+        gApp->messageBox("OLED screen", "Not enough memory to start it. Close an app.", "OK", nullptr, nullptr, uiMessageBoxIcon::Warning);
+        return;
+      }
+      gSet.oledOn = !gSet.oledOn;
+      settingsSave();
+      if (gSet.oledOn) oledBegin(); else oledStop();
     }
     refresh();
   }
@@ -3472,6 +3483,8 @@ public:
     set(note[2], gSet.ledOn ? "Breathing = ready, flicker = SD card busy. Uses ~2 KB." : "Off: the blue LED stays dark. Saves ~2 KB.");
     show(3, gSet.oledSleep, "ON", "OFF");
     set(note[3], gSet.oledSleep ? "The little screen goes off after 5 minutes. BOOT wakes it." : "Off: the little screen stays on.");
+    show(4, gSet.oledOn, "ON", "OFF");
+    set(note[4], gSet.oledOn ? "The little screen on the board. Uses ~5 KB." : "Off: the little screen stays dark. Saves ~5 KB.");
     char b[80];
     snprintf(b, sizeof(b), "Free memory now: %u KB   (switches are remembered)", (unsigned)(ramFree() / 1024));
     set(mem, b);
