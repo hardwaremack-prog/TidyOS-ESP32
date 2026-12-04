@@ -213,14 +213,26 @@ private:
       return;
     }
     if (tool == ERASER) { cv->setPenColor(T.win); cv->setBrushColor(T.win); }
-    if (w <= 1) cv->drawLine(a.X, a.Y, b.X, b.Y);
-    else {
-      cv->setPenWidth(w);
-      cv->setLineEnds(LineEnds::Circle);   // (square ends left jagged gaps between strokes)
-      cv->drawLine(a.X, a.Y, b.X, b.Y);
-      cv->setPenWidth(1);
-    }
+    thickLine(cv, a, b, w);
     grow(a.X, a.Y, w / 2 + 2); grow(b.X, b.Y, w / 2 + 2);
+  }
+
+  // A thick line drawn as a row of filled dots (squares for thin pens, circles from 4 up), close enough to
+  // overlap. The screen driver's own wide lines left gaps, chopped pieces and stray horizontal streaks.
+  // Uses the brush colour (set to the ink, or white for the eraser).
+  void thickLine(Canvas * cv, Point a, Point b, int w) {
+    if (w <= 1) { cv->drawLine(a.X, a.Y, b.X, b.Y); return; }
+    int dx = b.X - a.X, dy = b.Y - a.Y;
+    int len = imax(abs(dx), abs(dy));
+    int step = w >= 4 ? imax(1, w / 4) : 1;
+    int h = w / 2;
+    for (int i = 0; ; i += step) {
+      if (i > len) i = len;
+      int x = len ? a.X + dx * i / len : a.X, y = len ? a.Y + dy * i / len : a.Y;
+      if (w >= 4) cv->fillEllipse(x, y, w, w);
+      else cv->fillRectangle(x - h, y - h, x - h + w - 1, y - h + w - 1);
+      if (i == len) break;
+    }
   }
 
   void drawPreview(Canvas * cv, Point a, Point b) {      // inverted outline: drawn twice = gone
@@ -248,8 +260,7 @@ private:
     int w = imax(1, size);
     switch (tool) {
       case LINE:
-        cv->setPenWidth(w); cv->setLineEnds(LineEnds::Circle);
-        cv->drawLine(a.X, a.Y, b.X, b.Y);
+        thickLine(cv, a, b, w);
         break;
       case BOX:
         for (int i = 0; i < w && x0 + i <= x1 - i && y0 + i <= y1 - i; ++i) cv->drawRectangle(x0 + i, y0 + i, x1 - i, y1 - i);
