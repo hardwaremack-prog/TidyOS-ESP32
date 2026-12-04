@@ -119,6 +119,9 @@ public:
         Rect cr = clientRect(uiOrigin::Window);
         beginPaint(e, cr);
         paint(cr, Rect(e->params.rect.X1, e->params.rect.Y1, e->params.rect.X2, e->params.rect.Y2).intersection(cr));
+        // redrawn in the middle of a drag: the saved picture has no outline, so put it back here (clipped to
+        // what was redrawn) - or erasing it later would draw it in instead, leaving dashes
+        if (m_drag && m_preview) drawPreview(canvas(), Point(cr.X1 + m_start.X, cr.Y1 + m_start.Y), Point(cr.X1 + m_prevEnd.X, cr.Y1 + m_prevEnd.Y));
         break;
       }
       case UIEVT_MOUSEBUTTONDOWN:
@@ -330,7 +333,6 @@ private:
       finalShape(cv, m_start, p);
     }
     cv->waitCompletion();
-    { Rect s = clientRect(uiOrigin::Screen); screenResend(s.Y1, s.Y2); }   // the browser gets the picture exactly
     commit();
   }
 

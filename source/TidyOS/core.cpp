@@ -578,14 +578,17 @@ static std::string s_bootNote;              // shown once on the desktop (update
 #include "desk_panel.h"
 #include "oled.h"
 
-// a window (other than the desktop itself) is over the news line: don't redraw it unseen
-static bool tickerCovered()
+// a window (other than the desktop itself) is over this part of the desktop: don't redraw it unseen.
+// Redrawing the desktop redraws every window on top of that spot too, and a window that's in the middle
+// of something (Doodle's drag outline, a stroke not saved yet) loses it - the panel's once-a-second
+// refresh left dashes and gaps in Doodle pictures.
+static bool deskCovered(const Rect & k)
 {
-  Rect k = newsTickerRect();
   for (uiWindow * w = gApp->rootWindow()->firstChild(); w; w = w->next())
     if (w != s_deskCtl && w->state().visible && w->rect(uiOrigin::Screen).intersects(k)) return true;
   return false;
 }
+static bool tickerCovered() { return deskCovered(newsTickerRect()); }
 
 class Desktop : public uiControl {
 public:
@@ -748,11 +751,11 @@ public:
           std::string sig = inputStatus() + char('0' + inputKeyboards()) + char('0' + inputMice()) + (gSet.ssid.length() ? "w" : "-") + (netConnected() ? "c" : "-");
           int unread = msgUnreadTotal() + comsUnread();
           if (unread != m_unread) { m_unread = unread; for (int k = 0; k < NICONS; ++k) if (ICONS[k].open == openMessages) repaintIcon(k); }
-          if (sig != m_hintSig) {
+          if (sig != m_hintSig && !deskCovered(Rect(CELL_W * COLS + 16, 0, SCREEN_W - 1, SCREEN_H - BAR_H - 1))) {
             m_hintSig = sig;
             repaint(Rect(CELL_W * COLS + 16, 0, SCREEN_W - 1, SCREEN_H - BAR_H - 1));   // hint or panel
             m_panelSig = deskPanelSig();
-          } else if (!showingHint() && deskPanelSig() != m_panelSig) {
+          } else if (!showingHint() && deskPanelSig() != m_panelSig && !deskCovered(deskPanelRect())) {   // (catches up when uncovered)
             m_panelSig = deskPanelSig();
             repaint(deskPanelRect());
           }
