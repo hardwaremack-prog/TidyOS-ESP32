@@ -752,12 +752,17 @@ static void apStart()
   // (the hotspot only needs to reach across a room)
   static std::string apName = boardId();
   // the hotspot's own address: http://10.1.1.250 (devices that join get 10.1.1.x)
-  WiFi.softAPConfig(IPAddress(10, 1, 1, 250), IPAddress(10, 1, 1, 250), IPAddress(255, 255, 255, 0), IPAddress(10, 1, 1, 100));
+  // Devices get 10.1.1.x from a block of 11 that's picked at random each time the hotspot starts. (Always
+  // starting at .100 gave a PC the address a phone was still holding from before: Windows then refuses it -
+  // "transmit failed. General failure" - and keeps asking again.)
+  static uint8_t leaseStart = 0;
+  leaseStart = 20 + (esp_random() % 21) * 10;            // .20 to .220 (the block runs to +10, clear of .250)
+  WiFi.softAPConfig(IPAddress(10, 1, 1, 250), IPAddress(10, 1, 1, 250), IPAddress(255, 255, 255, 0), IPAddress(10, 1, 1, leaseStart));
   WiFi.softAP(apName.c_str(), SCREEN_AP_PASS, 6, 0, 4);
   WiFi.setTxPower(WIFI_POWER_11dBm);
   WiFi.setSleep(false);
   delay(100);
-  Serial.printf("[TidyOS] hotspot up on channel %d, free RAM %u\n", WiFi.channel(), (unsigned)ramFree());
+  Serial.printf("[TidyOS] hotspot up on channel %d, devices get 10.1.1.%u-%u, free RAM %u\n", WiFi.channel(), leaseStart, leaseStart + 10, (unsigned)ramFree());
   {
     // No "captive portal" (no sign-in sheet popping up and vanishing): hand out NO gateway and NO name
     // server. Phones stay joined, keep their mobile data for the internet and show TidyOS at
