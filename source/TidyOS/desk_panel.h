@@ -59,9 +59,20 @@ void deskTempsFromPage(const char * t)
   s_wxVer++;
 }
 
+// the News switch: off clears the headlines (the panel closes up); on asks the page for them again
+void deskNewsSet(bool on)
+{
+  if (!on) s_newsCount = 0;
+#ifdef TIDYOS_HTML5
+  else screenMedia("w");
+#endif
+  s_wxVer++;
+}
+
 void deskNewsFromPage(const char * t)
 {
   s_newsCount = 0;
+  if (!gSet.newsOn) { s_wxVer++; return; }          // switched off: no headlines
   while (*t && s_newsCount < 6) {
     const char * e = strchr(t, '\n');
     size_t n = e ? (size_t)(e - t) : strlen(t);

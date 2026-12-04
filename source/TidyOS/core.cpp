@@ -63,6 +63,8 @@ void settingsLoad()
   gSet.ledOn     = s_prefs.getBool("led", false);
   gSet.oledSleep = s_prefs.getBool("oledslp", true);
   gSet.oledOn    = s_prefs.getBool("oledon", true);
+  gSet.newsOn    = s_prefs.getBool("newson", true);
+  gSet.cpuGraph  = s_prefs.getBool("cpugraph", true);
   gSet.shelfOn   = s_prefs.getBool("shelf", false);
   gSet.tidyBands = s_prefs.getBool("tbands", false);
   gSet.tidyFreeze = s_prefs.getBool("tfreeze", false);
@@ -93,6 +95,8 @@ void settingsSave()
   s_prefs.putBool("led", gSet.ledOn);
   s_prefs.putBool("oledslp", gSet.oledSleep);
   s_prefs.putBool("oledon", gSet.oledOn);
+  s_prefs.putBool("newson", gSet.newsOn);
+  s_prefs.putBool("cpugraph", gSet.cpuGraph);
   s_prefs.putBool("shelf", gSet.shelfOn);
   s_prefs.putBool("tbands", gSet.tidyBands);
   s_prefs.putBool("tfreeze", gSet.tidyFreeze);
@@ -265,6 +269,7 @@ static void cpuSample()                         // once a second
   static uint32_t last[2] = { 0, 0 };
   static float most[2] = { 0, 0 };
   static bool started = false;
+  if (!gSet.cpuGraph) return;                   // switched off
   if (!started) {
     started = true;
     esp_register_freertos_idle_hook_for_cpu(cpuIdle0, 0);
@@ -886,7 +891,7 @@ private:
   void taskSlots(Canvas * cv, const char * ramText, int & x1, int & x2, std::vector<Rect> & out) {
     int by = SCREEN_H - BAR_H;
     x1 = s_optBtn.X2 > 0 ? s_optBtn.X2 + 8 : s_ramX + cv->textExtent(&FONT_std_12, ramText) + 10;
-    x2 = SCREEN_W - cv->textExtent(&FONT_std_14, "12:00:00 PM") - 16 - (CPU_HIST + 12);   // (clock, CPU box)
+    x2 = SCREEN_W - cv->textExtent(&FONT_std_14, "12:00:00 PM") - 16 - (gSet.cpuGraph ? CPU_HIST + 12 : 0);   // (clock, CPU box)
     int n = s_minimized.size();
     if (!n || x2 - x1 < 30) return;
     int w = imin(80, (x2 - x1) / n);
@@ -1050,7 +1055,8 @@ private:
       }
       int w = cv->textExtent(&FONT_std_14, b);
       cv->drawText(&FONT_std_14, SCREEN_W - w - 8, by + 3, b);
-      {                                                   // CPU history, left of the clock
+      s_cpuBox = Rect(0, 0, -1, -1);
+      if (gSet.cpuGraph) {                                // CPU history, left of the clock
         int cw = cv->textExtent(&FONT_std_14, "12:00:00 PM");
         int x1 = SCREEN_W - cw - 16 - (CPU_HIST + 2), y1 = by + 3, y2 = SCREEN_H - 3, h = y2 - y1 - 1;
         s_cpuBox = Rect(x1, y1, x1 + CPU_HIST + 1, y2);

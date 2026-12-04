@@ -55,7 +55,9 @@ struct Settings {
   bool   ledOn;       // blue status light on (off by default)
   bool shelfOn = false;   // Shelf messages over Wi-Fi (start-up switch)
   bool oledSleep = true;  // the little OLED goes off after 5 minutes (BOOT wakes it)
-  bool oledOn = true;     // the little OLED at all (start-up switch: off saves ~5 KB)
+  bool oledOn = true;
+  bool newsOn = true;     // the news headlines on the desktop panel
+  bool cpuGraph = true;   // the CPU history box by the clock     // the little OLED at all (start-up switch: off saves ~5 KB)
   bool tidyBands = false; // Tidy: shade every other row
   bool hotspot = false;   // keep the TidyOS hotspot running (devices join TidyOS directly)
   bool tidyFreeze = false;// Tidy: keep row 1 at the top

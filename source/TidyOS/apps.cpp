@@ -3387,29 +3387,31 @@ void openPing()
 #include "led.h"
 void oledBegin();     // oled.h (built into core.cpp)
 void oledStop();
+void deskNewsSet(bool on);   // desk_panel.h
 
 class SwitchesApp : public AppFrame {
 public:
   static AppFrame * inst;
-  uiButton * sw[5];
-  uiLabel  * note[5];
+  static const int N = 7;
+  uiButton * sw[N];
+  uiLabel  * note[N];
   uiLabel  * sdInfo, * mem;
 
-  SwitchesApp() : AppFrame("Switches", Point(110, 14), Size(420, 440), &inst) {
-    static const char * names[5] = { "SD card", "Wireless mesh", "Blue light", "OLED sleep", "OLED screen" };
-    for (int i = 0; i < 5; ++i) {
-      int y = cy + 4 + (i ? 20 + i * 70 : 0);       // (room under the SD card for its free space)
-      auto l = label(names[i], cx + 4, y + 8, 150, 24);
+  SwitchesApp() : AppFrame("Switches", Point(110, 2), Size(420, 456), &inst) {
+    static const char * names[N] = { "SD card", "Wireless mesh", "Blue light", "OLED sleep", "OLED screen", "News", "CPU graph" };
+    for (int i = 0; i < N; ++i) {
+      int y = cy + 4 + (i ? 20 : 0) + i * 52;       // (room under the SD card for its free space)
+      auto l = label(names[i], cx + 4, y + 5, 200, 24);
       l->labelStyle().textFont = &FONT_std_18;
-      sw[i] = button("", cx + 250, y, 150, 38);
+      sw[i] = button("", cx + 270, y, 130, 30);
       sw[i]->buttonStyle().textFont = &FONT_std_18;
       sw[i]->onClick = [this, i]() { flip(i); };
-      note[i] = label("", cx + 4, y + 44, 400, 18);
+      note[i] = label("", cx + 4, y + 32, 400, 18);
       note[i]->labelStyle().textFont = &FONT_std_12;
     }
-    sdInfo = label("", cx + 4, cy + 4 + 62, 400, 18);
+    sdInfo = label("", cx + 4, cy + 4 + 50, 400, 18);
     sdInfo->labelStyle().textFont = &FONT_std_12;
-    mem = label("", cx + 4, cy + 372, 400, 18);
+    mem = label("", cx + 4, cy + 4 + 20 + N * 52 + 4, 400, 18);
     mem->labelStyle().textFont = &FONT_std_12;
     refresh();
     startTimer(1000);
@@ -3442,6 +3444,13 @@ public:
       ledSetOn(gSet.ledOn);
     } else if (i == 3) {
       gSet.oledSleep = !gSet.oledSleep;
+      settingsSave();
+    } else if (i == 5) {
+      gSet.newsOn = !gSet.newsOn;
+      settingsSave();
+      deskNewsSet(gSet.newsOn);
+    } else if (i == 6) {
+      gSet.cpuGraph = !gSet.cpuGraph;
       settingsSave();
     } else {
       if (!gSet.oledOn && ramFree() < 15000) {
@@ -3485,6 +3494,10 @@ public:
     set(note[3], gSet.oledSleep ? "The little screen goes off after 5 minutes. BOOT wakes it." : "Off: the little screen stays on.");
     show(4, gSet.oledOn, "ON", "OFF");
     set(note[4], gSet.oledOn ? "The little screen on the board. Uses ~5 KB." : "Off: the little screen stays dark. Saves ~5 KB.");
+    show(5, gSet.newsOn, "ON", "OFF");
+    set(note[5], gSet.newsOn ? "Headlines take turns on the desktop panel." : "Off: no headlines on the desktop panel.");
+    show(6, gSet.cpuGraph, "ON", "OFF");
+    set(note[6], gSet.cpuGraph ? "The last 40 s of CPU use, by the clock. Click it for Task Manager." : "Off: no CPU box by the clock.");
     char b[80];
     snprintf(b, sizeof(b), "Free memory now: %u KB   (switches are remembered)", (unsigned)(ramFree() / 1024));
     set(mem, b);
