@@ -527,10 +527,14 @@ static bool s_qMidiBtn = false;          // which button started it (MP3 can fal
 static int  s_qLast = 2;
 
 static const char * NO_ROOM = "Not enough memory for music - close an app.";
+void musicQuickStop();
+static uint32_t s_qStartAt = 0;      // when the current song was asked for
+static int s_qTries = 0;             // songs in a row that never started
 static bool quickPlayFile(const std::string & p)
 {
   if (!ramForMedia()) return false;
   fileServerMedia(true);
+  s_qStartAt = millis();
   s_qPlaying = p; s_qPaused = false; s_qLast = 2;
   char v[24]; snprintf(v, sizeof(v), "v %.2f", s_qVol);
   screenMedia(v);
@@ -625,7 +629,18 @@ void musicQuickTick()             // once a second: on to the next song when one
   if (MusicApp::inst || s_qPlaying.empty() || s_qPaused) return;
   int st, pos, dur;
   screenMediaState(st, pos, dur);
-  if (st == 2 && s_qLast != 2) { bool m = isMidiFile(s_qPlaying.c_str()); std::string n = randomSong(dirOf(s_qPlaying), baseName(s_qPlaying), m, !m); if (!n.empty()) quickPlayFile(n); return; }
+  bool m = isMidiFile(s_qPlaying.c_str());
+  if (st == 2 && s_qLast != 2) { s_qTries = 0; std::string n = randomSong(dirOf(s_qPlaying), baseName(s_qPlaying), m, !m); if (!n.empty()) quickPlayFile(n); return; }
+  // asked for a song 10 s ago and the browser still says "ended": it couldn't load it (the page reports a
+  // failed download as ended) - try another, up to 3, instead of waiting for ever
+  if (st == 2 && s_qLast == 2 && millis() - s_qStartAt > 10000) {
+    Serial.printf("[TidyOS] song didn't start: %s (free RAM %uK)\n", baseName(s_qPlaying).c_str(), (unsigned)(ramFree() / 1024));
+    if (++s_qTries > 3) { Serial.println("[TidyOS] music stopped: 3 songs in a row didn't start"); musicQuickStop(); s_qTries = 0; return; }
+    std::string n = randomSong(dirOf(s_qPlaying), baseName(s_qPlaying), m, !m);
+    if (!n.empty()) quickPlayFile(n);
+    return;
+  }
+  if (st == 1) s_qTries = 0;
   s_qLast = st;
 }
 
