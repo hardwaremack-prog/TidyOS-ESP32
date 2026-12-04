@@ -199,7 +199,7 @@ private:
     m_bx1 = imax(m_bx1, x + r); m_by1 = imax(m_by1, y + r);
   }
   Point pic(int wx, int wy) { Rect cr = clientRect(uiOrigin::Window); return Point(wx - cr.X1, wy - cr.Y1); }
-  int width() { return tool == PENCIL ? 1 : tool == ERASER ? size * 3 + 4 : size; }
+  int width() { return tool == ERASER ? size * 3 + 4 : size; }
 
   void stroke(Canvas * cv, Point a, Point b) {
     int w = width();
@@ -216,7 +216,7 @@ private:
     if (w <= 1) cv->drawLine(a.X, a.Y, b.X, b.Y);
     else {
       cv->setPenWidth(w);
-      cv->setLineEnds(LineEnds::Circle);
+      cv->setLineEnds(tool == PENCIL ? LineEnds::None : LineEnds::Circle);   // the pencil follows Size too, with a sharp tip
       cv->drawLine(a.X, a.Y, b.X, b.Y);
       cv->setPenWidth(1);
     }
