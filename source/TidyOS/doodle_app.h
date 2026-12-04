@@ -216,7 +216,7 @@ private:
     if (w <= 1) cv->drawLine(a.X, a.Y, b.X, b.Y);
     else {
       cv->setPenWidth(w);
-      cv->setLineEnds(tool == PENCIL ? LineEnds::None : LineEnds::Circle);   // the pencil follows Size too, with a sharp tip
+      cv->setLineEnds(LineEnds::Circle);   // (square ends left jagged gaps between strokes)
       cv->drawLine(a.X, a.Y, b.X, b.Y);
       cv->setPenWidth(1);
     }
@@ -228,7 +228,17 @@ private:
     cv->setPaintOptions(po);
     int x0 = imin(a.X, b.X), y0 = imin(a.Y, b.Y), x1 = imax(a.X, b.X), y1 = imax(a.Y, b.Y);
     if (tool == LINE) cv->drawLine(a.X, a.Y, b.X, b.Y);
-    else if (tool == OVAL || tool == FILLOVAL) cv->drawEllipse((x0 + x1) / 2, (y0 + y1) / 2, imax(1, x1 - x0), imax(1, y1 - y0));   // ovals show as ovals while dragging
+    else if (tool == OVAL || tool == FILLOVAL) {
+      // ovals show as ovals while dragging: short inverted lines (the screen can't invert a drawn ellipse, so
+      // drawEllipse left every in-between oval behind); the same lines drawn again put the picture back exactly
+      float cx = (x0 + x1) / 2.0f, cy = (y0 + y1) / 2.0f, rx = (x1 - x0) / 2.0f, ry = (y1 - y0) / 2.0f;
+      int px = (int)lroundf(cx + rx), py = (int)lroundf(cy);
+      for (int k = 1; k <= 40; ++k) {
+        float t = k * 2 * PI / 40;
+        int nx = (int)lroundf(cx + rx * cosf(t)), ny = (int)lroundf(cy + ry * sinf(t));
+        if (nx != px || ny != py) { cv->drawLine(px, py, nx, ny); px = nx; py = ny; }
+      }
+    }
     else cv->drawRectangle(x0, y0, x1, y1);
     cv->resetPaintOptions();
   }
