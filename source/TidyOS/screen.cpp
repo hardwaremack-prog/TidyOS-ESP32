@@ -492,7 +492,7 @@ static bool flushOut(WiFiClient & c)
     if (r > 0) { s_obPos += r; s_outStuck = 0; continue; }
     if (r < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == ENOMEM)) {
       if (!s_outStuck) s_outStuck = millis();
-      else if (millis() - s_outStuck > 15000) return false;
+      else if (millis() - s_outStuck > 8000) return false;
       break;
     }
     return false;
@@ -621,6 +621,7 @@ static void dropViewer()
   s_obLen = s_obPos = 0; s_outStuck = 0;
   if (s_view) { s_view = false; inputWebReleaseAll(); }
   s_ws.stop();
+  Serial.printf("[TidyOS] browser connection closed, free RAM %uK\n", (unsigned)(ESP.getFreeHeap() / 1024));
 }
 
 // parses a complete request header (already read) and answers it
@@ -864,6 +865,28 @@ static void screenTask(void *)
     if (now - lastAp > 1000) {
       lastAp = now;
       apManage();
+      // Low-memory guard. A browser that stops answering leaves screen updates waiting in the network stack
+      // (the Wi-Fi keeps trying to deliver them), and memory can sit at 5K with nothing usable (2.9.1 log).
+      // Let go of a stuck browser at once; if memory still hasn't come back after 45 s with nobody connected,
+      // restart the hotspot, which throws away everything waiting to go out on it.
+      {
+        static uint32_t lowSince = 0;
+        size_t fr = ESP.getFreeHeap();
+        if (fr >= 12 * 1024) lowSince = 0;
+        else {
+          if (!lowSince) { lowSince = now; Serial.printf("[TidyOS] low memory: %uK free, hotspot devices %d, browser %s\n", (unsigned)(fr / 1024), s_ap ? WiFi.softAPgetStationNum() : 0, s_view ? (outPending() ? "stuck" : "on") : "off"); }
+          if (s_view && outPending() && now - lowSince > 2000) { dropViewer(); Serial.println("[TidyOS] low memory: let go of the stuck browser"); }
+          if (!s_view && s_ap && now - lowSince > 45000) {
+            Serial.println("[TidyOS] low memory for 45 s: restarting the hotspot to free its waiting traffic");
+            for (auto & p : s_pend) if (p.used) { p.c.stop(); p.used = false; std::string().swap(p.buf); }
+            WiFi.softAPdisconnect(true);
+            s_ap = false;
+            vTaskDelay(pdMS_TO_TICKS(500));
+            apStart();
+            lowSince = 0;
+          }
+        }
+      }
       if (WiFi.status() == WL_CONNECTED) netMdnsBegin();
       if (!s_listening && (s_ap || WiFi.status() == WL_CONNECTED)) { s_srv.begin(); s_srv.setNoDelay(true); s_listening = true; }
     }
