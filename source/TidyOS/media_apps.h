@@ -337,6 +337,8 @@ void openPictures(const char * file)
 
 static bool s_musicShuffle = false;
 
+static float s_qVol = 0.8f;          // the music volume, shared by the Music window and the music buttons
+
 class MusicApp : public AppFrame {
 public:
   static AppFrame * inst;
@@ -344,7 +346,7 @@ public:
   uiLabel * now, * timeLbl;
   uiButton * playBtn;
   std::string playing;          // full path ("" = nothing)
-  float vol = 0.8f;
+  float vol = s_qVol;
   bool paused = false;
   int lastState = -1;
 
@@ -431,6 +433,7 @@ public:
   }
   void setVol(float v) {
     vol = fmaxf(0, fminf(1, v));
+    s_qVol = vol;
     volBar->setPercentage((int)(vol * 100 + 0.5f));
     char b[24]; snprintf(b, sizeof(b), "v %.2f", vol);
     screenMedia(b);
@@ -495,7 +498,6 @@ static bool s_qPaused = false;
 static bool s_qMidiBtn = false;          // which button started it (MP3 can fall back to a MIDI song): that button pauses it
 static int  s_qLast = 2;
 
-static float s_qVol = 0.8f;
 static void quickPlayFile(const std::string & p)
 {
   fileServerMedia(true);

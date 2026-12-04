@@ -218,7 +218,7 @@ function midiReport(){var m=midiCur;if(!m)return;var t=m.ended?m.dur:Math.max(0,
 function midiStop(){if(!midiCur)return;var m=midiCur;midiCur=null;clearInterval(m.timer);clearInterval(m.rep);try{m.ctx.close();}catch(e){}}
 function midiPlay(url,vol){midiStop();if(au){au.pause();}
  fetch(url).then(function(r){return r.arrayBuffer();}).then(function(b){var ev=midiParse(new Uint8Array(b)),C=window.AudioContext||window.webkitAudioContext,ctx=new C();
-  var m={ctx:ctx,ev:ev,i:0,on:{},count:0,prog:[],paused:false,ended:false,out:ctx.createGain()};m.out.gain.value=vol;m.out.connect(ctx.destination);
+  var m={ctx:ctx,ev:ev,i:0,on:{},count:0,prog:[],paused:false,ended:false,out:ctx.createGain()};m.out.gain.value=gVol;m.out.connect(ctx.destination);
   m.dur=ev.length?ev[ev.length-1].t:0;m.t0=ctx.currentTime+0.15;midiCur=m;if(ctx.state=='suspended'){ctx.resume();auBlocked=true;}
   m.timer=setInterval(midiPump,150);m.rep=setInterval(midiReport,1000);midiPump();}).catch(function(){send([8,2,0,0,0,0]);});}
 
@@ -314,11 +314,13 @@ function relayPage(url){var E=encodeURIComponent,tries=[url,'https://api.allorig
   var t=tries[i++],ac=window.AbortController?new AbortController():null,tm=setTimeout(function(){if(ac)ac.abort();},15000);
   fetch(t,ac?{signal:ac.signal}:{}).then(function(r){if(!r.ok)throw r.status;return r.text();}).then(function(h){clearTimeout(tm);
    return fetch('/relay?url='+E(url),{method:'POST',body:cleanPage(h,url)});}).catch(function(){clearTimeout(tm);next();});})();}
+var gVol=0.8;   // one volume for every song (it used to stick to the song playing, so the next song came in loud)
 function media(t){var k=t.charAt(0),v=t.substr(2),iv=document.getElementById('iv');
+ if(k=='v'){gVol=Math.max(0,Math.min(1,+v));if(midiCur)midiCur.out.gain.value=gVol;if(au)au.volume=gVol;return;}
  if(k=='U'){relayUpdate(v);return;}
  if(k=='f'){relayPage(v);return;}
- if(midiCur&&(k=='p'||k=='r'||k=='s'||k=='v')){if(k=='p'){midiCur.paused=true;midiCur.ctx.suspend();midiReport();}else if(k=='r'){midiCur.paused=false;midiCur.ctx.resume();}else if(k=='s'){midiStop();send([8,255,0,0,0,0]);}else midiCur.out.gain.value=Math.max(0,Math.min(1,+v));return;}
- if(k=='m'){midiPlay(mUrl(v),au?au.volume:0.8);return;}
+ if(midiCur&&(k=='p'||k=='r'||k=='s')){if(k=='p'){midiCur.paused=true;midiCur.ctx.suspend();midiReport();}else if(k=='r'){midiCur.paused=false;midiCur.ctx.resume();}else if(k=='s'){midiStop();send([8,255,0,0,0,0]);}return;}
+ if(k=='m'){midiPlay(mUrl(v),gVol);return;}
  if(k=='o'){var t=v.split('\t');openBanner(mUrl(t[0]),t[1]||'');return;}
  if(k=='g'){store(v);return;}
  if(k=='w'){wxAt=0;weather();nwAt=0;news();return;}
@@ -327,10 +329,10 @@ function media(t){var k=t.charAt(0),v=t.substr(2),iv=document.getElementById('iv
   else{dropQ=[];note('Dropped files need an SD card in TidyOS (turn it on in Switches).',6000);}return;}
  if(k=='a'){midiStop();if(!au){au=new Audio();au.onended=auReport;setInterval(auReport,1000);
    au.onerror=function(){if(au.tries++<4&&au.getAttribute('src'))setTimeout(function(){au.load();au.play().catch(function(){auBlocked=true;});},1500);};}
-  au.tries=0;au.src=mUrl(v);auMeta(v);au.play().catch(function(e){if(e&&e.name=='NotAllowedError')auBlocked=true;});}
+  au.tries=0;au.volume=gVol;au.src=mUrl(v);auMeta(v);au.play().catch(function(e){if(e&&e.name=='NotAllowedError')auBlocked=true;});}
  else if(k=='p'&&au)au.pause();else if(k=='r'&&au)au.play().catch(function(){auBlocked=true;});
  else if(k=='s'&&au){au.pause();au.removeAttribute('src');au.load();send([8,255,0,0,0,0]);}
- else if(k=='v'&&au)au.volume=Math.max(0,Math.min(1,+v));else if(k=='k'&&au)au.currentTime=+v;
+ else if(k=='k'&&au)au.currentTime=+v;
  else if(k=='i'){iv.firstChild.src=mUrl(v);iv.style.display='flex';}else if(k=='x')iv.style.display='none';
  else if(k=='b'){clearInterval(bT);bT=null;alarmBanner(false);if(v=='1'){var n=0;alarmBanner(true);beep();bT=setInterval(function(){beep();if(++n>=120){clearInterval(bT);bT=null;}},1000);}else if(v=='2')beep();}}
 addEventListener('pointerdown',function(){unlockSound();if(auBlocked&&au){auBlocked=false;au.play();}if(ac&&ac.state=='suspended')ac.resume();if(midiCur&&midiCur.ctx.state=='suspended'&&!midiCur.paused)midiCur.ctx.resume();},true);
