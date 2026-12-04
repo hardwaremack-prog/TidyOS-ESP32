@@ -1973,7 +1973,8 @@ public:
         setWifiText(n ? "Pick your network" : "No networks found");
       }
     } else {
-      setWifiText(netConnected() ? "Connected!" : (gSet.ssid.length() ? "Not connected" : ""));
+      std::string why = netJoinProblem();
+      setWifiText(netConnected() ? "Connected!" : !why.empty() ? why.c_str() : (gSet.ssid.length() ? "Not connected" : ""));
     }
     int n = inputFoundCount();
     if (n != devCount) {
