@@ -103,8 +103,8 @@ function connect(){
  kicked=false;show('Connecting to TidyOS...');
  ws=new WebSocket('ws://'+location.host+'/ws');ws.binaryType='arraybuffer';
  var w0=ws;setTimeout(function(){if(w0.readyState==0)w0.close();},3000);   // a board that's restarting can leave this hanging: give up and try again
- ws.onopen=function(){show('');st.textContent='Connected';c.focus();var t=Math.floor(Date.now()/1000);send([6,t&255,t>>8&255,t>>16&255,t>>>24]);wxAt=0;setTimeout(weather,1500);ctAt=0;setTimeout(cityTemps,2500);nwAt=0;setTimeout(news,3000);};
- ws.onmessage=function(e){var d=new Uint8Array(e.data);rx+=d.length;
+ ws.onopen=function(){lastRx=Date.now();show('');st.textContent='Connected';c.focus();var t=Math.floor(Date.now()/1000);send([6,t&255,t>>8&255,t>>16&255,t>>>24]);wxAt=0;setTimeout(weather,1500);ctAt=0;setTimeout(cityTemps,2500);nwAt=0;setTimeout(news,3000);};
+ ws.onmessage=function(e){var d=new Uint8Array(e.data);rx+=d.length;lastRx=Date.now();
   if(d[0]==1){bpp=d[1];for(var i=0;i<d[2];i++)pal[i]=0xff000000|d[5+i*3]<<16|d[4+i*3]<<8|d[3+i*3];}
   else if(d[0]==2){var y=d[1]|d[2]<<8,n=d[3],o=4,rb=bpp==1?80:bpp==2?160:240;
    for(var r=0;r<n;r++,y++,o+=rb){var p=y*640;
@@ -121,15 +121,24 @@ function connect(){
   else if(d[0]==8){var t=new TextDecoder().decode(d.subarray(1)).split('\n');ver=t[0];upBase=parseInt(t[1])||0;upAt=Date.now();if(t[2]){try{localStorage.tidyHost=t[2];}catch(e){}}goStop();}
   else if(d[0]==9)media(new TextDecoder().decode(d.subarray(1)));
   else if(d[0]==3){kicked=true;show('TidyOS was opened in another browser.',true);}
-  else if(d[0]==7){var t=new TextDecoder().decode(d.subarray(1)).split('\n');home={ssid:t[0],ip:t[1],host:t[2]||''};try{localStorage.tidyHome=JSON.stringify(home);}catch(e){}
+  else if(d[0]==7){var t=new TextDecoder().decode(d.subarray(1)).split('\n');
+   if(!t[1]){var o=null;try{o=JSON.parse(localStorage.tidyHome||'null');}catch(e){}   // still joining: only where it's going (keep a known address)
+    home={ssid:t[0],ip:o&&o.ssid==t[0]?o.ip:'',host:t[2]||''};try{localStorage.tidyHome=JSON.stringify(home);}catch(e){}if(!home.ip)home=null;return;}
+   home={ssid:t[0],ip:t[1],host:t[2]||''};try{localStorage.tidyHome=JSON.stringify(home);}catch(e){}
    var hb=document.getElementById('home');
    if(location.hostname!=home.ip&&location.hostname.slice(-6)!='.local'){var hn=(home.host||'')+'.local';hb.innerHTML='TidyOS is on <b></b> now. Switch this device to that Wi-Fi, then open <a href="http://'+home.ip+'/">http://'+home.ip+'</a>'+(home.host?' or <a href="http://'+hn+'/">http://'+hn+'</a>':'');hb.querySelector('b').textContent=home.ssid;hb.style.display='block';}
    else hb.style.display='none';}};
- ws.onclose=function(){st.textContent='Disconnected';if(!kicked){
+ ws.onclose=lost;
+}
+function lost(){if(!ws)return;var w=ws;ws=null;w.onclose=w.onmessage=null;try{w.close();}catch(e){}
+ st.textContent='Disconnected';if(!kicked){
   var t='Lost connection - trying again...';
   if(location.hostname=='10.1.1.250')t='Lost the TidyOS hotspot - trying again...';
-  show(t);goStart();setTimeout(connect,2000);}};
-}
+  show(t);goStart();setTimeout(connect,2000);}}
+// TidyOS says something at least once a second. Silence means the network went away under us (joining the
+// home Wi-Fi moves the hotspot to the router's channel and drops this device) without the browser noticing:
+// don't sit on a frozen picture, say so and show where TidyOS went.
+var lastRx=0;setInterval(function(){if(ws&&ws.readyState==1&&Date.now()-lastRx>6000)lost();},1000);
 // Lost TidyOS (it joined your Wi-Fi, or switched to its hotspot): the yellow bar with links to where it went,
 // and this page goes there by itself as soon as this device can reach it.
 var goT=null;
@@ -854,6 +863,16 @@ static void screenTask(void *)
     if (s_listening) pollHttp();
     if (s_view) {
       if (!s_ws.connected() || !pollInput(s_ws)) { dropViewer(); Serial.println("[TidyOS] browser left"); }
+      else if (now - lastAp == 0 && WiFi.status() != WL_CONNECTED && s_ap && gSet.ssid.length() && !gSet.hotspot) {
+        // on the hotspot, joining the home Wi-Fi: tell the page where TidyOS is going before the hotspot
+        // drops it (joining moves the hotspot to the router's channel), so it can point the way
+        static char m[80];
+        static char hn[24] = "";
+        if (!hn[0]) strlcpy(hn, boardHost().c_str(), sizeof(hn));
+        int n = snprintf(m, sizeof(m), "\x07%.32s\n\n%s", gSet.ssid.c_str(), hn);
+        if (n > 0 && n < (int)sizeof(m) && strcmp(m + 1, s_sentHome) != 0 && wsQueue((const uint8_t *)m, n))
+          strncpy(s_sentHome, m + 1, sizeof(s_sentHome) - 1);
+      }
       else if (now - lastAp == 0 && WiFi.status() == WL_CONNECTED) {
         // tell the page where TidyOS lives on the home Wi-Fi (it shows this if it's on the hotspot)
         // (fixed buffers: nothing is allocated here, it runs every second)
@@ -866,6 +885,10 @@ static void screenTask(void *)
         int n = snprintf(m, sizeof(m), "\x07%.32s\n%u.%u.%u.%u\n%s", ssid, ip[0], ip[1], ip[2], ip[3], hn);
         if (n > 0 && n < (int)sizeof(m) && strcmp(m + 1, s_sentHome) != 0 && wsQueue((const uint8_t *)m, n))
           strncpy(s_sentHome, m + 1, sizeof(s_sentHome) - 1);
+      }
+      if (s_view && now - lastAp == 0 && outPending() == 0) {   // "still here", once a second (the page watches for it)
+        static const uint8_t hb = 10;
+        wsQueue(&hb, 1);
       }
       while (s_view && s_mqR != s_mqW && outPending() == 0) {
         static uint8_t mm[224];
