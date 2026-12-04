@@ -881,6 +881,15 @@ static void screenTask(void *)
         else {
           if (!lowSince) { lowSince = now; Serial.printf("[TidyOS] low memory: %uK free, hotspot devices %d, browser %s\n", (unsigned)(fr / 1024), s_ap ? WiFi.softAPgetStationNum() : 0, s_view ? (outPending() ? "stuck" : "on") : "off"); }
           if (s_view && outPending() && now - lowSince > 2000) { dropViewer(); Serial.println("[TidyOS] low memory: let go of the stuck browser"); }
+          // A device on the hotspot that stops taking data (Wi-Fi power saving, weak signal) has its traffic held
+          // by the Wi-Fi driver - up to ~25K - until it leaves (2.9.4 log: 28K to 3K in 14 s with no browser).
+          // Disconnect the hotspot's devices: they rejoin in a few seconds and the held memory comes straight back.
+          static uint32_t lastKick = 0;
+          if (s_ap && !s_view && WiFi.softAPgetStationNum() > 0 && now - lowSince > 3000 && (!lastKick || now - lastKick > 20000)) {
+            lastKick = now;
+            esp_wifi_deauth_sta(0);                              // 0 = every device on the hotspot
+            Serial.printf("[TidyOS] low memory (%uK): disconnected the hotspot's devices to free their waiting traffic - they'll rejoin\n", (unsigned)(fr / 1024));
+          }
           if (!s_view && s_ap && now - lowSince > 45000) {
             Serial.println("[TidyOS] low memory for 45 s: restarting the hotspot to free its waiting traffic");
             for (auto & p : s_pend) if (p.used) { p.c.stop(); p.used = false; std::string().swap(p.buf); }
