@@ -510,6 +510,15 @@ static void sendPalette(WiFiClient & c)
   wsSend(c, m, 3 + n * 3);
 }
 
+// Rows are sent when their fingerprint changes. A fingerprint is short (to save RAM), so now and then a
+// change goes unnoticed - Doodle's drag outlines, drawn and erased hundreds of times a second, left stray
+// bits of line in the browser. Wiping the fingerprints makes these rows go out again exactly.
+void screenResend(int y0, int y1)
+{
+  y0 = std::max(0, y0); y1 = std::min(SCREEN_H - 1, y1);
+  if (y1 >= y0) memset(s_chk + y0 * SCR_PIECES, 0, (y1 - y0 + 1) * SCR_PIECES * sizeof(s_chk[0]));
+}
+
 static inline uint16_t pieceHash(const uint8_t * p, int bytes)
 {
   const uint32_t * w = (const uint32_t *)p;

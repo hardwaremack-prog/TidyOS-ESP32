@@ -269,8 +269,19 @@ private:
         cv->fillRectangle(x0, y0, x1, y1);
         break;
       case OVAL:
-        for (int i = 0; i < w && x1 - x0 - 2 * i > 0 && y1 - y0 - 2 * i > 0; ++i)
-          cv->drawEllipse((x0 + x1) / 2, (y0 + y1) / 2, x1 - x0 - 2 * i, y1 - y0 - 2 * i);
+        if (w <= 1) cv->drawEllipse((x0 + x1) / 2, (y0 + y1) / 2, x1 - x0, y1 - y0);
+        else {
+          // thick: the solid pen around the oval (ovals inside ovals left gaps at the sides)
+          float cx = (x0 + x1) / 2.0f, cy = (y0 + y1) / 2.0f;
+          float rx = fmaxf(0, (x1 - x0) / 2.0f - w / 2), ry = fmaxf(0, (y1 - y0) / 2.0f - w / 2);
+          int n = imax(24, (int)((rx + ry) * 1.6f));          // about one corner every 4 pixels
+          Point pp((int)lroundf(cx + rx), (int)lroundf(cy));
+          for (int k = 1; k <= n; ++k) {
+            float t = k * 2 * PI / n;
+            Point q((int)lroundf(cx + rx * cosf(t)), (int)lroundf(cy + ry * sinf(t)));
+            if (q.X != pp.X || q.Y != pp.Y) { thickLine(cv, pp, q, w); pp = q; }
+          }
+        }
         break;
       case FILLOVAL:
         cv->fillEllipse((x0 + x1) / 2, (y0 + y1) / 2, x1 - x0 + 1, y1 - y0 + 1);
@@ -319,6 +330,7 @@ private:
       finalShape(cv, m_start, p);
     }
     cv->waitCompletion();
+    { Rect s = clientRect(uiOrigin::Screen); screenResend(s.Y1, s.Y2); }   // the browser gets the picture exactly
     commit();
   }
 
