@@ -80,6 +80,30 @@ void netForget(const std::string & ssid)
   }
 }
 
+static bool s_resumeMsgs = false;
+// Why joining fails, from the Wi-Fi driver (logged, and shown in Settings). Joining from the hotspot
+// gives up after 45 s: while it keeps trying, the radio keeps leaving the hotspot's channel to look
+// and the hotspot drops whoever is on it.
+static volatile int s_failReason = 0;
+static uint32_t s_joinAt = 0;           // a join started from the hotspot (0 = none)
+static bool s_gaveUp = false;
+static const char * reasonText(int r)
+{
+  switch (r) {
+    case 2: case 15: case 202: case 204: return "Wrong password?";
+    case 201: return "Not found (2.4 GHz only)";
+    case 200: return "Signal lost - too far?";
+    case 203: return "Router refused it";
+    case 0:   return "";
+    default:  return "Couldn't join";
+  }
+}
+std::string netJoinProblem()
+{
+  if (WiFi.status() == WL_CONNECTED || !s_failReason) return "";
+  return std::string(s_gaveUp ? "Gave up: " : "") + reasonText(s_failReason);
+}    // messages were paused to join from the hotspot: back on once settled
+
 void netBegin()
 {
   netsLoad();
@@ -111,30 +135,6 @@ void netBegin()
     WiFi.begin(gSet.ssid.c_str(), gSet.pass.c_str());
   netApplyClock();
 }
-
-static bool s_resumeMsgs = false;
-// Why joining fails, from the Wi-Fi driver (logged, and shown in Settings). Joining from the hotspot
-// gives up after 45 s: while it keeps trying, the radio keeps leaving the hotspot's channel to look
-// and the hotspot drops whoever is on it.
-static volatile int s_failReason = 0;
-static uint32_t s_joinAt = 0;           // a join started from the hotspot (0 = none)
-static bool s_gaveUp = false;
-static const char * reasonText(int r)
-{
-  switch (r) {
-    case 2: case 15: case 202: case 204: return "Wrong password?";
-    case 201: return "Not found (2.4 GHz only)";
-    case 200: return "Signal lost - too far?";
-    case 203: return "Router refused it";
-    case 0:   return "";
-    default:  return "Couldn't join";
-  }
-}
-std::string netJoinProblem()
-{
-  if (WiFi.status() == WL_CONNECTED || !s_failReason) return "";
-  return std::string(s_gaveUp ? "Gave up: " : "") + reasonText(s_failReason);
-}    // messages were paused to join from the hotspot: back on once settled
 
 void netConnect(const char * ssid, const char * pass)
 {
