@@ -226,8 +226,10 @@ private:
   void drawPreview(Canvas * cv, Point a, Point b) {      // inverted outline: drawn twice = gone
     PaintOptions po; po.NOT = 1;
     cv->setPaintOptions(po);
+    int x0 = imin(a.X, b.X), y0 = imin(a.Y, b.Y), x1 = imax(a.X, b.X), y1 = imax(a.Y, b.Y);
     if (tool == LINE) cv->drawLine(a.X, a.Y, b.X, b.Y);
-    else cv->drawRectangle(imin(a.X, b.X), imin(a.Y, b.Y), imax(a.X, b.X), imax(a.Y, b.Y));
+    else if (tool == OVAL || tool == FILLOVAL) cv->drawEllipse((x0 + x1) / 2, (y0 + y1) / 2, imax(1, x1 - x0), imax(1, y1 - y0));   // ovals show as ovals while dragging
+    else cv->drawRectangle(x0, y0, x1, y1);
     cv->resetPaintOptions();
   }
 
