@@ -854,7 +854,21 @@ private:
     { Rect k = newsTickerRect();                    // just the news line moving on: draw only that
       if (!showingHint() && k.X2 > k.X1 && clip.X1 >= k.X1 && clip.X2 <= k.X2 && clip.Y1 >= k.Y1 && clip.Y2 <= k.Y2) { drawNewsTicker(cv); return; } }
     cv->setBrushColor(T.desk);
-    cv->fillRectangle(clip.X1, clip.Y1, clip.X2, imin(clip.Y2, SCREEN_H - BAR_H - 1));
+    {
+      // the desktop colour everywhere except under the panel: the panel paints all of its own pixels, and blanking
+      // it first left the world map empty for a moment - the browser could catch it like that and the map flashed
+      int y2 = imin(clip.Y2, SCREEN_H - BAR_H - 1);
+      Rect p = showingHint() ? Rect(0, 0, -1, -1) : deskPanelRect();
+      if (p.X2 < p.X1 || p.X1 > clip.X2 || p.X2 < clip.X1 || p.Y1 > y2 || p.Y2 < clip.Y1)
+        cv->fillRectangle(clip.X1, clip.Y1, clip.X2, y2);
+      else {
+        if (clip.Y1 < p.Y1) cv->fillRectangle(clip.X1, clip.Y1, clip.X2, p.Y1 - 1);
+        if (y2 > p.Y2)      cv->fillRectangle(clip.X1, p.Y2 + 1, clip.X2, y2);
+        int a = imax(clip.Y1, p.Y1), b = imin(y2, p.Y2);
+        if (clip.X1 < p.X1) cv->fillRectangle(clip.X1, a, p.X1 - 1, b);
+        if (clip.X2 > p.X2) cv->fillRectangle(p.X2 + 1, a, clip.X2, b);
+      }
+    }
     for (int i = 0; i < NICONS; ++i) {
       Rect r = iconRect(i);
       if (r.X2 >= clip.X1 && r.X1 <= clip.X2 && r.Y2 >= clip.Y1 && r.Y1 <= clip.Y2)
