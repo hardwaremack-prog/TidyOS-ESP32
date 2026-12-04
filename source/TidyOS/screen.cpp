@@ -510,6 +510,15 @@ static void sendPalette(WiFiClient & c)
   wsSend(c, m, 3 + n * 3);
 }
 
+// Rows are sent when their fingerprint changes. A fingerprint is short (to save RAM), so now and then a
+// change goes unnoticed - Doodle's drag outlines, drawn and erased hundreds of times a second, left stray
+// bits of line in the browser. Wiping the fingerprints makes these rows go out again exactly.
+void screenResend(int y0, int y1)
+{
+  y0 = std::max(0, y0); y1 = std::min(SCREEN_H - 1, y1);
+  if (y1 >= y0) memset(s_chk + y0 * SCR_PIECES, 0, (y1 - y0 + 1) * SCR_PIECES * sizeof(s_chk[0]));
+}
+
 static inline uint16_t pieceHash(const uint8_t * p, int bytes)
 {
   const uint32_t * w = (const uint32_t *)p;
@@ -881,6 +890,15 @@ static void screenTask(void *)
         else {
           if (!lowSince) { lowSince = now; Serial.printf("[TidyOS] low memory: %uK free, hotspot devices %d, browser %s\n", (unsigned)(fr / 1024), s_ap ? WiFi.softAPgetStationNum() : 0, s_view ? (outPending() ? "stuck" : "on") : "off"); }
           if (s_view && outPending() && now - lowSince > 2000) { dropViewer(); Serial.println("[TidyOS] low memory: let go of the stuck browser"); }
+          // A device on the hotspot that stops taking data (Wi-Fi power saving, weak signal) has its traffic held
+          // by the Wi-Fi driver - up to ~25K - until it leaves (2.9.4 log: 28K to 3K in 14 s with no browser).
+          // Disconnect the hotspot's devices: they rejoin in a few seconds and the held memory comes straight back.
+          static uint32_t lastKick = 0;
+          if (s_ap && !s_view && WiFi.softAPgetStationNum() > 0 && now - lowSince > 3000 && (!lastKick || now - lastKick > 20000)) {
+            lastKick = now;
+            esp_wifi_deauth_sta(0);                              // 0 = every device on the hotspot
+            Serial.printf("[TidyOS] low memory (%uK): disconnected the hotspot's devices to free their waiting traffic - they'll rejoin\n", (unsigned)(fr / 1024));
+          }
           if (!s_view && s_ap && now - lowSince > 45000) {
             Serial.println("[TidyOS] low memory for 45 s: restarting the hotspot to free its waiting traffic");
             for (auto & p : s_pend) if (p.used) { p.c.stop(); p.used = false; std::string().swap(p.buf); }
