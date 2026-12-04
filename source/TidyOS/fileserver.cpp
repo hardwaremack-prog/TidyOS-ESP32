@@ -425,6 +425,7 @@ void fileServerSet(bool on)
 }
 
 bool fileServerOn() { return s_on; }
+bool fileServerRunning() { return s_taskStarted; }
 
 // Optimize: stop file sharing and the media link until next needed (the saved setting stays, so
 // sharing comes back after a restart, or when it's switched on again). True if it was running.

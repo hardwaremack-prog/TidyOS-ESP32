@@ -400,11 +400,12 @@ public:
     timeLbl->labelStyle().textFont = &FONT_std_12;
     startTimer(1000);
     onTimer = [this](uiTimerHandle) { tick(); };
-    if (WiFi.status() == WL_CONNECTED) fileServerMedia(true);   // listening before the first song is asked for
+    if (WiFi.status() == WL_CONNECTED && ramFree() > 40000) fileServerMedia(true);   // listening before the first song is asked for (if there's room)
   }
 
   void play(const std::string & p) {
     if (WiFi.status() != WL_CONNECTED) { gApp->messageBox("Music", "Music plays over your home Wi-Fi - join it in Settings.", "OK", nullptr, nullptr, uiMessageBoxIcon::Info); return; }
+    if (!ramForMedia()) { gApp->messageBox("Music", "Not enough memory to play music. Close an app (a game, say) and try again.", "OK", nullptr, nullptr, uiMessageBoxIcon::Warning); return; }
     fileServerMedia(true);
     playing = p; paused = false;
     lastState = 2;           // ignore "ended" until the browser has started this song (its last report may be the old song's)
@@ -498,13 +499,16 @@ static bool s_qPaused = false;
 static bool s_qMidiBtn = false;          // which button started it (MP3 can fall back to a MIDI song): that button pauses it
 static int  s_qLast = 2;
 
-static void quickPlayFile(const std::string & p)
+static const char * NO_ROOM = "Not enough memory for music - close an app.";
+static bool quickPlayFile(const std::string & p)
 {
+  if (!ramForMedia()) return false;
   fileServerMedia(true);
   s_qPlaying = p; s_qPaused = false; s_qLast = 2;
   char v[24]; snprintf(v, sizeof(v), "v %.2f", s_qVol);
   screenMedia(v);
   screenMedia((isMidiFile(p.c_str()) ? "m " : "a ") + fileServerMediaPath(p));
+  return true;
 }
 
 // returns a line for the game's info bar
@@ -522,7 +526,7 @@ std::string musicQuickPlay()
   std::string p = randomSong(mediaFolder(true), "", true);          // Sammy plays the MIDI folder, shuffled
   if (p.empty()) return "No .mid files in the MIDI folder on the card.";
   s_qMidiBtn = true;
-  quickPlayFile(p);
+  if (!quickPlayFile(p)) return NO_ROOM;
   return "Music: " + baseName(p);
 }
 
@@ -550,7 +554,7 @@ std::string musicQuickToggle(bool midi)
   if (p.empty() && !midi) p = randomSong(mediaFolder(true), "", true);
   if (p.empty()) return midi ? "No .mid files in the MIDI folder on the card." : "No music in the Music folder on the card.";
   s_qMidiBtn = midi;
-  quickPlayFile(p);
+  if (!quickPlayFile(p)) return NO_ROOM;
   return "Music: " + baseName(p);
 }
 
@@ -561,7 +565,7 @@ std::string musicQuickNext()
   bool m = isMidiFile(s_qPlaying.c_str());
   std::string n = randomSong(dirOf(s_qPlaying), baseName(s_qPlaying), m, !m);
   if (n.empty()) return "No other songs there.";
-  quickPlayFile(n);
+  if (!quickPlayFile(n)) return NO_ROOM;
   return "Music: " + baseName(n);
 }
 

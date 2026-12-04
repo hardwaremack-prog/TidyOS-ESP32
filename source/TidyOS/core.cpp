@@ -314,6 +314,20 @@ static int optimizeRam()
   Serial.printf("[TidyOS] %s\n", b);
   return freed;
 }
+// Music (and full-colour pictures) go to the browser through the file server: its 8 KB task plus a
+// request's buffers, ~16 KB. Started with a game open it could leave only a few KB, and then the board
+// can't even talk to the browser (3.0.6 log: 31K to 3K playing Drill with MIDI). Make room first, like
+// Optimize (pauses messages and the mesh); false if there still isn't enough.
+bool ramForMedia()
+{
+  const size_t need = 30 * 1024;
+  if (fileServerRunning() || ramFree() >= need) return true;
+  optimizeRam();
+  bool ok = ramFree() >= need;
+  if (!ok) Serial.printf("[TidyOS] not enough memory for music: %uK free, needs %uK\n", (unsigned)(ramFree() / 1024), (unsigned)(need / 1024));
+  return ok;
+}
+
 // Joining the home Wi-Fi from the hotspot: logging in to the router takes memory that Shelf messages, the
 // Coms mesh and file sharing are holding, and with them running a board on the hotspot can run right out
 // (it froze at 2K free). Pause them first; true if messages were running (they come back once joined).
@@ -903,7 +917,7 @@ private:
     std::string notice = msgLastNotice();
     if (!notice.empty()) snprintf(b, sizeof(b), "%s", notice.substr(0, 40).c_str());
 #ifdef TIDYOS_HTML5
-    else snprintf(b, sizeof(b), "RAM %uK", (unsigned)(ramFree() / 1024));     // (you're looking at it in the browser)
+    else snprintf(b, sizeof(b), "RAM %uK of %uK", (unsigned)(ramFree() / 1024), (unsigned)(heap_caps_get_total_size(MALLOC_CAP_8BIT) / 1024));   // free, of all TidyOS can use
 #else
     else snprintf(b, sizeof(b), "Keyboard: %s  Mouse: %s   RAM %uK", inputKeyboards() ? "on" : "--", inputMice() ? "on" : "--", (unsigned)(ramFree() / 1024));
 #endif

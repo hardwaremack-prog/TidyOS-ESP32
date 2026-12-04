@@ -470,7 +470,7 @@ static void drawDeskStats(Canvas * cv, int x, int y, int xr, int yMax)
   strlcat(v, cpu, sizeof(v));
   row("Up", v);
   // memory: free now, the lowest it's been, and the biggest single piece
-  snprintf(v, sizeof(v), "%u KB free   low %u KB   piece %u KB", (unsigned)(ramFree() / 1024),
+  snprintf(v, sizeof(v), "%u of %u KB free  low %u  piece %u", (unsigned)(ramFree() / 1024), (unsigned)(heap_caps_get_total_size(MALLOC_CAP_8BIT) / 1024),
            (unsigned)(heap_caps_get_minimum_free_size(MALLOC_CAP_8BIT) / 1024), (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_8BIT) / 1024));
   row("RAM", v);
   // network: the Wi-Fi it's on (signal, address), else the hotspot
