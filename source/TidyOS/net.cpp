@@ -265,7 +265,22 @@ void netTick()
   static uint32_t lastTry = 0;
   bool now = WiFi.status() == WL_CONNECTED;
   // not connected: every 20 s try the next saved network (home, work, phone...)
-  if (now) { s_tryAt = millis(); s_joinAt = 0; }
+  static uint32_t retryAt = 0;
+  static int retries = 0;
+  if (now) { s_tryAt = millis(); s_joinAt = 0; retries = 0; }
+  else if (s_nets.size() <= 1 && gSet.ssid.length() && !gSet.hotspot && !s_gaveUp && s_failReason &&
+           millis() - retryAt > (screenApOn() && WiFi.softAPgetStationNum() > 0 ? 120000u : (uint32_t)std::min(60000, 10000 << std::min(retries, 3)))) {
+    // The Wi-Fi library gives up for good on some refusals (202 "wrong password" among them) - and routers
+    // refuse the first tries after a power-up now and then (3.0.1 log: 203, 202, then never again).
+    // Keep trying: 10 s, 20 s, 40 s, then every minute; every 2 minutes while someone's on the hotspot
+    // (each try sends the radio looking for the router, which drops them for a moment).
+    retryAt = millis(); ++retries;
+    Serial.printf("[TidyOS] Wi-Fi \"%s\": trying again (last time: %s)\n", gSet.ssid.c_str(), reasonText(s_failReason));
+    WiFi.setAutoReconnect(true);
+    WiFi.disconnect(false);
+    delay(20);
+    WiFi.begin(gSet.ssid.c_str(), gSet.pass.c_str());
+  }
   else if (s_joinAt && screenApOn() && millis() - s_joinAt > 45000) {
     // joining from the hotspot isn't working: stop, so the hotspot is steady again (Connect tries again)
     s_joinAt = 0; s_gaveUp = true;
