@@ -793,8 +793,15 @@ static void apManage()
   // no Wi-Fi set up, or it hasn't connected 25 s after start: open the hotspot
   if (!s_ap && !sta && (!gSet.ssid.length() || now > 25000)) apStart();
   if (!s_ap && gSet.hotspot) apStart();                         // "Run TidyOS Hotspot" in Settings
-  // on home Wi-Fi for 2 minutes and nobody uses the hotspot: close it
-  if (s_ap && !gSet.hotspot && sta && s_connSince && now - s_connSince > 300000 && WiFi.softAPgetStationNum() == 0) apStop();
+  // the browser was on the hotspot and its device has left (TidyOS joined the home Wi-Fi and the hotspot
+  // moved to the router's channel): let go of that connection now, not after 15 s of queued frames
+  if (s_view && s_ap && WiFi.softAPgetStationNum() == 0) {
+    IPAddress ip = s_ws.remoteIP();
+    if (ip[0] == 10 && ip[1] == 1 && ip[2] == 1) { dropViewer(); Serial.println("[TidyOS] browser was on the hotspot - let go"); }
+  }
+  // on home Wi-Fi for 30 s and nobody uses the hotspot: close it (it holds memory; the page already knows
+  // where TidyOS went)
+  if (s_ap && !gSet.hotspot && sta && s_connSince && now - s_connSince > 30000 && WiFi.softAPgetStationNum() == 0) apStop();
 }
 
 // Several connections at once, none allowed to stall the others: browsers and Windows open
