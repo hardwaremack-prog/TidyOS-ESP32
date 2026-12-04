@@ -1,0 +1,67 @@
+# Temporary: rebuild a version and look up crash addresses (doesn't touch main or the flasher)
+name: Crash lookup
+
+on:
+  push:
+    branches: ['elf-*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install PlatformIO
+        run: pip install platformio 'esptool<5'
+
+      - name: Fetch platform and libraries
+        run: pio pkg install -e nodemcu-32s-html5
+
+      - name: Apply TidyOS's FabGL patches
+        shell: python
+        run: |
+          import os, re, subprocess, sys, glob
+          lib = glob.glob('.pio/libdeps/nodemcu-32s-html5/FabGL')[0]
+          files = {}
+          for root, _, names in os.walk(lib):
+              for n in names: files.setdefault(n, os.path.join(root, n))
+          bad = 0
+          for pf in ['fabgl-ui.patch', 'fabgl-headless.patch', 'fabgl-dead-window.patch', 'fabgl-font-spacing.patch']:
+              text = open('source/TidyOS/' + pf).read()
+              # split into one chunk per file ("--- " line starts each)
+              parts = re.split(r'(?m)^(?=--- )', text)
+              for part in parts:
+                  m = re.search(r'(?m)^\+\+\+ (\S+)', part)
+                  if not m or '@@' not in part: continue
+                  name = os.path.basename(m.group(1))
+                  target = files.get(name)
+                  if not target:
+                      print(f'{pf}: no {name} in FabGL'); bad += 1; continue
+                  r = subprocess.run(['patch', '-N', '--no-backup-if-mismatch', '-r', '-', target], input=part, text=True, capture_output=True)
+                  if r.returncode != 0:      # already in from an earlier patch (fabgl-ui includes the dead-window fix)?
+                      chk = subprocess.run(['patch', '-R', '--dry-run', target], input=part, text=True, capture_output=True)
+                      if chk.returncode == 0: print(f'{pf}: {name}: already in'); continue
+                  print(f'{pf}: {name}: {"ok" if r.returncode == 0 else "FAILED"}')
+                  if r.returncode != 0: print(r.stdout, r.stderr); bad += 1
+          sys.exit(1 if bad else 0)
+
+      - name: Build
+        run: pio run -e nodemcu-32s-html5
+
+      - name: Look up the crash addresses
+        run: |
+          A=$(ls ~/.platformio/packages/toolchain-xtensa-esp32*/bin/xtensa-esp32-elf-addr2line | head -1)
+          E=.pio/build/nodemcu-32s-html5/firmware.elf
+          sha256sum $E
+          $A -pfiaC -e $E 0x40094b69 0x400949ae 0x40094b66 0x400949ab
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware-elf
+          path: .pio/build/nodemcu-32s-html5/firmware.elf
