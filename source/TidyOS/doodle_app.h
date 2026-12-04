@@ -61,6 +61,16 @@ static inline void fbSet(int x, int y, int idx)
   }
 }
 
+// Wait until the screen really has everything drawn. FabGL's waitCompletion() returns once its queue is
+// empty - while the last shape taken off it may still be drawing - so a picture saved right after came out
+// with half-drawn ovals and lines. Give that last one a moment, then check the queue again.
+static void drawnForReal(Canvas * cv)
+{
+  cv->waitCompletion();
+  vTaskDelay(pdMS_TO_TICKS(25));
+  cv->waitCompletion();
+}
+
 class DoodleCanvas : public uiControl {
 public:
   enum Tool { PENCIL, BRUSH, ERASER, SPRAY, LINE, BOX, FILLBOX, OVAL, FILLOVAL, FILL, TEXT, NTOOLS };
@@ -156,20 +166,25 @@ private:
     cv->fillRectangle(clip);
     FILE * f = fopen(doodleWork().c_str(), "rb");
     if (!f) return;
-    uint8_t * strip = (uint8_t *)malloc(16 * DROW);   // 960 bytes, only while drawing
-    if (!strip) { fclose(f); return; }
-    int y0 = clip.Y1 - cr.Y1, y1 = clip.Y2 - cr.Y1;
-    for (int y = y0; y <= y1; y += 16) {
+    // two strip buffers taking turns: the screen may still be drawing the last strip when waitCompletion()
+    // returns, so loading the next one into the same buffer garbled it (stray dashes on reopening)
+    uint8_t * strips = (uint8_t *)malloc(2 * 16 * DROW);   // 1.9K, only while drawing
+    if (!strips) { fclose(f); return; }
+    Bitmap bms[2];                              // (and the drawing keeps a pointer to its Bitmap, so two of those)
+    int y0 = clip.Y1 - cr.Y1, y1 = clip.Y2 - cr.Y1, k = 0;
+    for (int y = y0; y <= y1; y += 16, k ^= 1) {
+      uint8_t * strip = strips + k * 16 * DROW;
       int n = imin(16, y1 - y + 1);
       for (int i = 0; i < n; ++i) {
         fseek(f, dRowOff(y + i), SEEK_SET);
         if (fread(strip + i * DROW, 1, DROW, f) != DROW) memset(strip + i * DROW, 0, DROW);
       }
-      Bitmap bm(DW, n, strip, PixelFormat::Mask, T.text);
-      cv->drawBitmap(cr.X1, cr.Y1 + y, &bm);
-      cv->waitCompletion();                     // the strip buffer is reused next time round
+      bms[k] = Bitmap(DW, n, strip, PixelFormat::Mask, T.text);
+      cv->drawBitmap(cr.X1, cr.Y1 + y, &bms[k]);
+      cv->waitCompletion();                     // queue empty: the strip before this one is finished
     }
-    free(strip);
+    drawnForReal(cv);                           // the last strip too, before its buffer goes
+    free(strips);
     fclose(f);
   }
 
@@ -359,6 +374,7 @@ private:
     Rect v = visible();
     int x0 = imax(m_bx0, v.X1), y0 = imax(m_by0, v.Y1), x1 = imin(m_bx1, v.X2), y1 = imin(m_by1, v.Y2);
     if (x0 > x1 || y0 > y1) return;
+    drawnForReal(canvas());                     // read the screen only once it's finished drawing
     saveUndo(x0, y0, x1, y1);
     FILE * p = fopen(doodleWork().c_str(), "r+b");
     if (!p) return;
@@ -395,7 +411,7 @@ private:
     Rect v = visible();
     if (!v.contains(p)) return;
     Rect s = clientRect(uiOrigin::Screen);
-    canvas()->waitCompletion();
+    drawnForReal(canvas());
     auto isInk = [&](int x, int y) { return fbGet(s.X1 + x, s.Y1 + y) == 0; };
     bool from = isInk(p.X, p.Y);
     if (from == ink) return;
