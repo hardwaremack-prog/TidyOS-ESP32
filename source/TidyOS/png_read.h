@@ -39,11 +39,11 @@ struct Reader {
     --left;
     return c;
   }
-  int bit() {
+  int getBit() {
     if (!bitcnt) { int c = rawByte(); if (c < 0) { err = "That PNG is cut short."; return 0; } bitbuf = c; bitcnt = 8; }
     int b = bitbuf & 1; bitbuf >>= 1; --bitcnt; return b;
   }
-  uint32_t bits(int n) { uint32_t v = 0; for (int i = 0; i < n; ++i) v |= (uint32_t)bit() << i; return v; }
+  uint32_t getBits(int n) { uint32_t v = 0; for (int i = 0; i < n; ++i) v |= (uint32_t)getBit() << i; return v; }
   bool emit(uint8_t b) { win[wpos] = b; wpos = (wpos + 1) % wsize; ++total; return out(b); }
 
   static void build(Huff & h, const uint8_t * len, int n) {
@@ -58,7 +58,7 @@ struct Reader {
   int decode(const Huff & h) {
     int code = 0, first = 0, index = 0;
     for (int len = 1; len < 16; ++len) {
-      code |= bit();
+      code |= getBit();
       int count = h.count[len];
       if (code - count < first) return h.sym[index + (code - first)];
       index += count; first += count; first <<= 1; code <<= 1;
@@ -79,10 +79,10 @@ struct Reader {
       if (s == 256) return true;
       s -= 257;
       if (s >= 29) { err = "That PNG is damaged."; return false; }
-      int len = LB[s] + bits(LE[s]);
+      int len = LB[s] + getBits(LE[s]);
       int d = decode(dh);
       if (d < 0 || d >= 30) { err = "That PNG is damaged."; return false; }
-      uint32_t dist = DB[d] + bits(DE[d]);
+      uint32_t dist = DB[d] + getBits(DE[d]);
       if (dist > total) { err = "That PNG is damaged."; return false; }
       if (dist > wsize) { err = "That PNG needs more memory than is free (close an app, or try a smaller picture)."; return false; }
       while (len--) { if (!emit(win[(wpos + wsize - dist) % wsize])) return false; }
@@ -97,8 +97,8 @@ struct Reader {
     Huff * dh = lh + 1;
     bool last = false, ok = true;
     while (!last && ok) {
-      last = bit();
-      int type = bits(2);
+      last = getBit();
+      int type = getBits(2);
       if (type == 0) {                                // stored
         bitcnt = 0;
         int a = rawByte(), b = rawByte(); rawByte(); rawByte();
@@ -117,10 +117,10 @@ struct Reader {
         ok = codes(*lh, *dh);
       } else if (type == 2) {                         // dynamic codes
         static const uint8_t ORD[19] = { 16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15 };
-        int nlen = bits(5) + 257, ndist = bits(5) + 1, ncode = bits(4) + 4;
+        int nlen = getBits(5) + 257, ndist = getBits(5) + 1, ncode = getBits(4) + 4;
         uint8_t l[320];
         memset(l, 0, sizeof(l));
-        for (int i = 0; i < ncode; ++i) l[ORD[i]] = bits(3);
+        for (int i = 0; i < ncode; ++i) l[ORD[i]] = getBits(3);
         build(*lh, l, 19);
         int i = 0;
         while (i < nlen + ndist && err.empty()) {
@@ -129,9 +129,9 @@ struct Reader {
           if (s < 16) l[i++] = s;
           else {
             int rep, v = 0;
-            if (s == 16) { if (!i) { err = "That PNG is damaged."; break; } v = l[i - 1]; rep = 3 + bits(2); }
-            else if (s == 17) rep = 3 + bits(3);
-            else rep = 11 + bits(7);
+            if (s == 16) { if (!i) { err = "That PNG is damaged."; break; } v = l[i - 1]; rep = 3 + getBits(2); }
+            else if (s == 17) rep = 3 + getBits(3);
+            else rep = 11 + getBits(7);
             if (i + rep > nlen + ndist) { err = "That PNG is damaged."; break; }
             while (rep--) l[i++] = v;
           }
