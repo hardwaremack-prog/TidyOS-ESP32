@@ -131,6 +131,10 @@ void netBegin()
       Serial.printf("[TidyOS] Wi-Fi joined, address %s\n", IPAddress(info.got_ip.ip_info.ip.addr).toString().c_str());
     }
   });
+  if (gSet.ssid.length() && gSet.hotspot)
+    Serial.printf("[TidyOS] \"Run TidyOS Hotspot\" is on (Settings): not joining \"%s\" - hotspot only\n", gSet.ssid.c_str());
+  else if (gSet.ssid.length()) Serial.printf("[TidyOS] joining saved Wi-Fi \"%s\"\n", gSet.ssid.c_str());
+  else Serial.println("[TidyOS] no Wi-Fi saved yet - the hotspot opens");
   if (gSet.ssid.length() && !gSet.hotspot)          // (hotspot mode: TidyOS's own network only)
     WiFi.begin(gSet.ssid.c_str(), gSet.pass.c_str());
   netApplyClock();
@@ -140,6 +144,9 @@ void netConnect(const char * ssid, const char * pass)
 {
   gSet.ssid = ssid;
   gSet.pass = pass;
+  // joining a Wi-Fi means you want it: "Run TidyOS Hotspot" goes off. (Left on, it's saved, and every restart
+  // went straight to hotspot-only mode without trying the home Wi-Fi - it looked like the Wi-Fi was forgotten.)
+  if (gSet.hotspot) { gSet.hotspot = false; Serial.println("[TidyOS] hotspot-only mode off (joining Wi-Fi)"); }
   settingsSave();
   netsRemember(ssid, pass);
   s_tryIdx = 0; s_tryAt = millis();

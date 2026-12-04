@@ -1826,6 +1826,9 @@ public:
       }
       netConnect(ssidEd->text(), passEd->text());
       settingsSave();
+#ifdef TIDYOS_HTML5
+      hotBtn->setText("Run TidyOS Hotspot"); hotBtn->repaint();   // (Connect switches hotspot-only mode off)
+#endif
     };
     button("Find networks", cx + 290, y + 19, 120)->onClick = [this]() { netScanStart(); scanning = true; setWifiText("Looking for networks..."); };
 #ifdef TIDYOS_HTML5
