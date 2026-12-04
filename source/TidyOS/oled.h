@@ -16,6 +16,8 @@
 #include <U8g2lib.h>
 #include <sys/time.h>
 #include <esp_wifi.h>
+#include "driver/rtc_io.h"
+#include "esp_system.h"
 #include "world_map_oled.h"
 #include "oled_colors.h"
 
@@ -681,9 +683,27 @@ static void sendTask(void *)
 }  // namespace oled
 
 // found it? (called once at start-up)
+// GPIO 12 is a start-up (strapping) pin: high when the chip resets = flash at 1.8 V, and the board can't
+// read its own flash ("invalid header" over and over until a watchdog reset). The in-line OLED is powered
+// from it and holds it up for a moment after a restart. So before every restart: screen off, the pins
+// low, drained, and GPIO 12 held low through the reset (released again when TidyOS starts).
+static void oledBeforeRestart()
+{
+  using namespace oled;
+  if (!s_inline) return;
+  if (s_on) cmds({ 0xAE });
+  s_on = false;
+  Wire.end();
+  for (int pin : { 27, 14 }) { pinMode(pin, OUTPUT); digitalWrite(pin, LOW); }
+  pinMode(12, OUTPUT); digitalWrite(12, LOW);
+  rtc_gpio_hold_en(GPIO_NUM_12);
+  delayMicroseconds(250000);                   // let the screen's capacitors drain
+}
+
 void oledBegin()
 {
   using namespace oled;
+  rtc_gpio_hold_dis(GPIO_NUM_12);              // (held low through the last restart)
   auto probe = [](int sda, int scl) {
     Wire.begin(sda, scl, 400000);
     for (uint8_t a : { (uint8_t)0x3C, (uint8_t)0x3D }) {
@@ -700,7 +720,11 @@ void oledBegin()
     gpio_set_drive_capability(GPIO_NUM_12, GPIO_DRIVE_CAP_3);
     pinMode(12, OUTPUT); digitalWrite(12, HIGH);
     delay(120);
-    if (probe(27, 14)) { s_inline = true; Serial.println("[TidyOS] OLED screen found in line (SDA 27, SCL 14, power 12)"); }
+    if (probe(27, 14)) {
+      s_inline = true; Serial.println("[TidyOS] OLED screen found in line (SDA 27, SCL 14, power 12)");
+      static bool reg = false;
+      if (!reg) { reg = true; esp_register_shutdown_handler(oledBeforeRestart); }   // every ESP.restart() runs it
+    }
     else { digitalWrite(12, LOW); pinMode(12, INPUT); }
   }
   if (!s_on) { Serial.println("[TidyOS] no OLED screen (looked on 21/22 and in line on 27/14)"); return; }
@@ -736,7 +760,7 @@ void oledOff()
   using namespace oled;
   if (!s_on) return;
   cmds({ 0xAE });
-  if (s_inline) { digitalWrite(12, LOW); pinMode(12, INPUT_PULLDOWN); }
+  if (s_inline) { pinMode(12, OUTPUT); digitalWrite(12, LOW); rtc_gpio_hold_en(GPIO_NUM_12); }   // (low through the sleep and the wake-up)
 }
 
 // start-up progress (drawn here, sent by the screen's task)
