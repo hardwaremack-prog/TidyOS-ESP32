@@ -510,7 +510,7 @@ public:
   }
 
   bool save() {
-    if (!v.open) return false;
+    if (!needVault()) return false;
     apply(true);
     if (path.empty()) {
       std::string p = askFile("Save vault", "Save", "vault.latch", documentsDir());
@@ -579,21 +579,32 @@ public:
   }
   static std::string txt(uiTextEdit * e) { return e->text() ? e->text() : ""; }
 
+  // no vault open: say so (these buttons used to do nothing at all, and what was typed was lost)
+  bool needVault() {
+    if (v.open) return true;
+    gApp->messageBox("Latch", path.empty() ? "Open a vault or make a New vault first." : "The vault is locked. Open it again first (Open, then your master password).",
+                     "OK", nullptr, nullptr, uiMessageBoxIcon::Warning);
+    return false;
+  }
+  int firstNonBin() { for (size_t i = 0; i < v.groups.size(); ++i) if (!v.groups[i].bin) return i; return 0; }
+
   void newEntry() {
-    if (!v.open) return;
+    if (!needVault()) return;
     touch();
     clearFields();
-    entryGroup = group >= 0 && !v.groups[group].bin ? group : 0;
+    // never the Recycle Bin ("All entries" hides it): a vault from the PC can list the bin first
+    entryGroup = group >= 0 && !v.groups[group].bin ? group : firstNonBin();
     showEntryGroup();
     gApp->setFocusedWindow(fTitle);
     say("Fill in the boxes, then Keep changes.");
   }
   // keep what's in the boxes (quiet = from Save: only if something was typed)
   void apply(bool quiet = false) {
-    if (!v.open) return;
+    if (!v.open) { if (!quiet) needVault(); return; }
     touch();
     std::string t = txt(fTitle), u = txt(fUser), pw = txt(fPass), url = txt(fUrl), n = txt(fNotes), ex = txt(fExp);
     if (sel < 0 && t.empty() && u.empty() && pw.empty()) { if (!quiet) say("Type a title first."); return; }
+    if (sel < 0 && !v.groups.empty() && v.groups[entryGroup].bin) entryGroup = firstNonBin();   // a new one isn't binned
     std::string gid = v.groups.empty() ? "" : v.groups[entryGroup].id;
     if (sel >= 0) {
       auto & e = v.entries[sel];
