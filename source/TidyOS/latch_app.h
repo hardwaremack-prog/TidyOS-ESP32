@@ -6,6 +6,7 @@
 #include "mbedtls/gcm.h"
 #include "mbedtls/base64.h"
 #include "esp_random.h"
+#include <Preferences.h>
 
 namespace lj {                                   // a small JSON reader / writer
 struct P { const char * s; const char * e; };
@@ -260,20 +261,36 @@ static bool deriveKeyUI(const std::string & pw, const uint8_t * salt, size_t sal
   j->pw = pw; memcpy(j->salt, salt, saltLen); j->saltLen = saltLen; j->iter = iter; j->done = 0; j->err = 0;
   // priority 0: shares the CPU with the idle task, so the watchdog stays happy and the screen stays responsive
   if (xTaskCreatePinnedToCore(kdfTask, "latchkdf", 4096, j, 0, nullptr, 1) != pdPASS) { delete j; return false; }
-  const int W = 360, H = 110;
+  // How long it'll take: learned from the last unlock (ms per 1,000 rounds, kept), 25 s the first time
+  uint32_t est = 25000;
+  {
+    Preferences pr; pr.begin("latch", true);
+    uint32_t per1k = pr.getUInt("msper1k", 0);
+    pr.end();
+    if (per1k) est = (uint32_t)((uint64_t)per1k * iter / 1000);
+    est = std::max<uint32_t>(est, 1000);
+  }
+  const int W = 360, H = 120;
   auto f = new uiFrame(gApp->rootWindow(), "Latch", Point((SCREEN_W - W) / 2, (SCREEN_H - 22 - H) / 2), Size(W, H), false);
   applyStyle(f);
   f->frameProps().resizeable = false; f->frameProps().hasMaximizeButton = false; f->frameProps().hasMinimizeButton = false; f->frameProps().hasCloseButton = false;
   Point o = clientOrigin(f);
   auto l = S(new uiLabel(f, "Working out the key...", Point(o.X + 10, o.Y + 10), Size(W - 30, 18)));
-  auto l2 = S(new uiLabel(f, "", Point(o.X + 10, o.Y + 34), Size(W - 30, 18)));
+  auto bar = S(new uiProgressBar(f, Point(o.X + 10, o.Y + 34), Size(W - 40, 16)));
+  bar->progressBarProps().showPercentage = false;
+  bar->progressBarStyle().backgroundColor = T.win;
+  bar->progressBarStyle().foregroundColor = T.accent;
+  auto l2 = S(new uiLabel(f, "", Point(o.X + 10, o.Y + 56), Size(W - 30, 18)));
   l2->labelStyle().textFont = &FONT_std_12;
   uint32_t t0 = millis();
   f->onTimer = [&](uiTimerHandle) {
+    uint32_t el = millis() - t0;
     char b[80];
-    snprintf(b, sizeof(b), "%u s  (%u rounds - the ESP32 takes a while)", (unsigned)((millis() - t0) / 1000), (unsigned)iter);
+    if (j->done) { bar->setPercentage(100); f->exitModal(1); return; }
+    bar->setPercentage((int)std::min<uint32_t>(99, el * 100 / est));        // (holds at 99 if it runs long)
+    if (el < est) snprintf(b, sizeof(b), "%u of about %u s  (%u rounds)", (unsigned)(el / 1000), (unsigned)((est + 999) / 1000), (unsigned)iter);
+    else snprintf(b, sizeof(b), "%u s - nearly there...  (%u rounds)", (unsigned)(el / 1000), (unsigned)iter);
     l2->setText(b); l2->repaint();
-    if (j->done) f->exitModal(1);
   };
   auto t = gApp->setTimer(f, 500);
   (void)l;
@@ -282,6 +299,12 @@ static bool deriveKeyUI(const std::string & pw, const uint8_t * salt, size_t sal
   gApp->destroyWindow(f);
   while (!j->done) delay(20);
   bool ok = j->err == 0;
+  if (ok && iter >= 1000) {                     // remember how long it took, so the bar is right next time
+    uint32_t took = millis() - t0;
+    Preferences pr; pr.begin("latch", false);
+    pr.putUInt("msper1k", (uint32_t)((uint64_t)took * 1000 / iter));
+    pr.end();
+  }
   if (ok) memcpy(key, j->key, 32);
   memset(j->key, 0, 32);
   for (auto & c : j->pw) c = 0;
@@ -386,7 +409,7 @@ public:
     entryGroupBtn = button("", rx + lw, y + 180, 160);
     entryGroupBtn->onClick = [this]() { if (!v.groups.empty()) { entryGroup = (entryGroup + 1) % v.groups.size(); showEntryGroup(); } };
     button("Add new", rx, y + 216, 80, 26)->onClick = [this]() { newEntry(); };
-    button("Keep changes", rx + 86, y + 216, 106, 26)->onClick = [this]() { apply(); };
+    button("Save", rx + 86, y + 216, 106, 26)->onClick = [this]() { apply(); if (v.open && dirty) save(); };   // keeps it and writes the vault
     button("Delete", rx + 198, y + 216, 70, 26)->onClick = [this]() { del(); };
     status = label("Open a .latch vault from your Latch app, or make a new one.", cx, cy + 394, 612, 16);
     status->labelStyle().textFont = &FONT_std_12;
@@ -596,7 +619,7 @@ public:
     entryGroup = group >= 0 && !v.groups[group].bin ? group : firstNonBin();
     showEntryGroup();
     gApp->setFocusedWindow(fTitle);
-    say("Fill in the boxes, then Keep changes.");
+    say("Fill in the boxes, then Save.");
   }
   // keep what's in the boxes (quiet = from Save: only if something was typed)
   void apply(bool quiet = false) {
@@ -655,7 +678,7 @@ public:
     std::string p;
     for (int i = 0; i < 20; ++i) p += SETS[esp_random() % n];
     fPass->setText(p.c_str()); fPass->repaint();
-    say("New 20-character password. Keep changes to use it.");
+    say("New 20-character password. Save to use it.");
   }
 
   bool canClose() override {
