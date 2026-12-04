@@ -274,6 +274,19 @@ static int optimizeRam()
   Serial.printf("[TidyOS] %s\n", b);
   return freed;
 }
+// Joining the home Wi-Fi from the hotspot: logging in to the router takes memory that Shelf messages, the
+// Coms mesh and file sharing are holding, and with them running a board on the hotspot can run right out
+// (it froze at 2K free). Pause them first; true if messages were running (they come back once joined).
+bool ramFreeForJoin()
+{
+  size_t before = ramFree();
+  WiFi.scanDelete();
+  bool msgs = msgPause();
+  fileServerPause();
+  vTaskDelay(pdMS_TO_TICKS(300));
+  Serial.printf("[TidyOS] joining Wi-Fi: freed %dK first, RAM %uK\n", ((int)ramFree() - (int)before) / 1024, (unsigned)(ramFree() / 1024));
+  return msgs;
+}
 static void taskbarRepaint() { if (s_deskCtl) s_deskCtl->repaint(Rect(0, SCREEN_H - 20, SCREEN_W - 1, SCREEN_H - 1)); }
 void taskbarMinimize(uiFrame * f)
 {

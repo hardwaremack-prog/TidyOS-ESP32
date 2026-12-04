@@ -96,6 +96,8 @@ void netBegin()
   netApplyClock();
 }
 
+static bool s_resumeMsgs = false;    // messages were paused to join from the hotspot: back on once settled
+
 void netConnect(const char * ssid, const char * pass)
 {
   gSet.ssid = ssid;
@@ -103,6 +105,7 @@ void netConnect(const char * ssid, const char * pass)
   settingsSave();
   netsRemember(ssid, pass);
   s_tryIdx = 0; s_tryAt = millis();
+  if (screenApOn() && WiFi.status() != WL_CONNECTED && ramFreeForJoin()) s_resumeMsgs = true;
   WiFi.disconnect();
   delay(50);
   WiFi.begin(ssid, pass);
@@ -232,6 +235,7 @@ void netTick()
         break;
       }
     } netFixDns(); netApplyClock(); lastTry = millis(); if (msgWanted()) msgBegin(); }
+  else if (now && s_resumeMsgs && !screenApOn()) { s_resumeMsgs = false; msgResume(); }   // the hotspot's memory is back
   else if (now && !netClockSet() && millis() - lastTry > 30000) { netFixDns(); netApplyClock(); lastTry = millis(); }
   was = now;
 }

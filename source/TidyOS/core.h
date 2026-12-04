@@ -69,6 +69,7 @@ struct Settings {
 extern Settings gSet;
 void settingsLoad();
 void settingsSave();
+bool ramFreeForJoin();                     // core.cpp: free memory before joining Wi-Fi from the hotspot
 
 // ---------------------------------------------------------------- storage
 // Where TidyOS keeps its own data files ("/SD/tidyos" or "/flash")
