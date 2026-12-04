@@ -34,10 +34,55 @@ A tiny general-purpose computer on a NodeMCU ESP32:
 - **Start-up switches:** before TidyOS starts you can turn the SD card, mesh, blue light and Shelf messages on or off and pick 4 colours, 8 colours or black & white, to trade features for memory
 - **Updates itself from GitHub:** Settings → Check for updates
 
-> Status: version 2.8.3. It runs every day on a NodeMCU-32S (HTML5 edition, in-line SD wiring). Newer features may still have rough edges.
+> Status: version 2.9.1. It runs every day on a NodeMCU-32S (HTML5 edition, in-line SD wiring). Newer features may still have rough edges.
 > If something misbehaves, open the Serial Monitor at 115200 to see the start-up log.
 
 ---
+
+## A whole computer on a $5 chip
+
+TidyOS isn't a demo or a single app. It's a complete desktop operating system: windows you can drag, minimize and close, a taskbar with a clock, a file system, a Wi-Fi network stack, a web server, printing, messaging, updates, office apps and games. All of it runs on one **ESP32**, a chip made for smart plugs and sensors.
+
+### What it has to work with
+
+| | ESP32 (NodeMCU-32S) | A cheap laptop, for comparison |
+|---|---|---|
+| Processor | 2 cores at 240 MHz | 4+ cores at 2,000+ MHz |
+| Memory (RAM) | **520 KB** in total, about 210 KB free at power-on | 8,000,000 KB |
+| Storage for the program | **4 MB** of flash | 256,000+ MB |
+
+The whole desktop, every app and every game fit in **2.86 MB**. That's 97% of the 2.94 MB slot the flash has for it. The 640 × 480 screen alone takes 75 KB of RAM. After that, TidyOS runs a Wi-Fi connection, a live browser view, the Coms mesh and whichever apps you open in what's left, usually **20 to 40 KB**. That's less memory than a single photo from your phone.
+
+### Lines of code
+
+| | Lines |
+|---|---|
+| **The operating system** (desktop, windows, apps, games, networking, web screen, printing, OLED, updater) | **21,629** |
+| Built-in data (spell-check dictionary, world map, Rugged survival guide, update security certificates) | 3,073 |
+| **Total in [source/TidyOS](source/TidyOS)**, 56 files | **24,702** |
+| Update loader ([source/TidyLoader](source/TidyLoader)) | 123 |
+| Web flasher ([index.html](index.html)) | 900 |
+
+Every line is written for this chip, and none of it is a desktop library squeezed in. The web page that shows the desktop in your browser is 364 lines, and it's stored inside the firmware.
+
+### How it fits
+
+- **It sends only what changed.** The browser view doesn't stream video. TidyOS compares the screen row by row and sends just the pieces that moved, packed 4 pixels to a byte. A blinking cursor costs a few bytes, not a frame.
+- **It uses two cores.** One draws the desktop and runs apps. The other handles Wi-Fi, the web server and the browser connection, so moving a window never stalls your network.
+- **It picks its colours to fit.** 8 colours, 4 colours or black & white, chosen at start-up so the screen fits in RAM. Updates switch to black & white just long enough to install.
+- **It lets go of what you're not using.** The **Optimize** button, and TidyOS on its own when an app won't fit, pauses messages, the mesh and file sharing and frees their memory. Each app has a known memory cost, checked before it opens.
+- **It knows its limits.** Start-up switches trade features for memory: SD card, mesh, light, Shelf messages and colour depth. The serial log reports free memory at every stage of start-up.
+- **It fixes itself.** It records crashes and shows them after a restart. It checks downloaded updates (HTTPS, SHA-256) before a separate loader installs them. Its hotspot steps aside once it's on your home Wi-Fi and hands the memory back.
+
+### Why you'd enjoy using it
+
+- **It starts fast.** It's ready in about 15 seconds, with no login, no updates nagging you and no ads.
+- **Any screen works.** Open it from a phone, tablet or PC on your Wi-Fi. Your desktop is right where you left it, and the board does the work.
+- **It's yours.** Your files are on your SD card or the board itself. Nothing goes to an account, and there's no tracking.
+- **It works when the internet doesn't.** Writing, spreadsheets, to-dos, bills, the Rugged grid-down guide, games and its own Wi-Fi hotspot all run with no internet at all. It runs on a USB power bank.
+- **You can see everything it does.** Task Manager shows both CPU cores, every task and every kilobyte. Open the serial log and it tells you what it's doing in plain words.
+- **It's fun.** Snake with MIDI music, Missile Command, StuntCopter, Bricks, Doodle, a world map that follows the sun, and a little OLED screen with a watch face. All of it on hardware that costs less than lunch.
+- **It's a reminder of what software can be.** Most computers need gigabytes to show a desktop. TidyOS does it in kilobytes, because every part of it was made to fit.
 
 ## What it looks like
 
