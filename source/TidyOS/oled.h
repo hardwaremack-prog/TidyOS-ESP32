@@ -616,11 +616,20 @@ static void drawFrame()
   portEXIT_CRITICAL(&s_mux);
 }
 
+static volatile bool s_stopReq = false;
+
 static void sendTask(void *)
 {
   bool wasDown = false, swallow = false;
   uint32_t downAt = 0, tapAt = 0, lastFrame = 0, lastSec = 0;
   for (;;) {
+    if (s_stopReq) {                                 // switched off: screen dark, I2C let go, this task gone
+      cmds({ 0xAE });
+      if (s_inline) { digitalWrite(12, LOW); pinMode(12, INPUT_PULLDOWN); }
+      Wire.end();
+      s_stopReq = false;
+      vTaskDelete(nullptr);
+    }
     // the BOOT button (only read here, never driven)
     bool down = digitalRead(0) == LOW;
     uint32_t t = millis();
@@ -710,6 +719,17 @@ void oledBegin()
   Serial.printf("[TidyOS] OLED screen found at 0x%02X\n", s_addr);
 }
 
+// the start-up switch turned it off: frees the task's 4 KB stack and the I2C driver
+void oledStop()
+{
+  using namespace oled;
+  if (!s_on) return;
+  s_on = false;                                  // nothing hands it pictures from now on
+  s_stopReq = true;
+  for (int i = 0; i < 50 && s_stopReq; ++i) delay(10);
+  Serial.println("[TidyOS] OLED screen switched off");
+}
+
 // before deep sleep: power an in-line screen down (GPIO 12 must be low when the board starts again)
 void oledOff()
 {
@@ -788,6 +808,7 @@ void oledTick()
 void oledPoll() {}                                    // (the screen's own task does it all now)
 #else
 void oledBegin() {}
+void oledStop() {}
 void oledOff() {}
 void oledSplash(const char *, int) {}
 void oledTick() {}
