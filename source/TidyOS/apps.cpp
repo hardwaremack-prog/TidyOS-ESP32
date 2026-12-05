@@ -1613,7 +1613,7 @@ void openDoodleFile(const char * path);     // doodle_app.h
 void openPictures(const char * file);       // media_apps.h
 void openMusicFile(const char * file);
 std::string bmpToPNG(const char * src, const char * dst);   // shot.cpp
-static bool isMusicFileName(const char * n) { const char * e = fileExt(n); return !strcmp(e, "mp3") || !strcmp(e, "m4a") || !strcmp(e, "wav") || !strcmp(e, "ogg") || !strcmp(e, "mid") || !strcmp(e, "midi"); }
+static bool isMusicFileName(const char * n) { const char * e = fileExt(n); return !strcmp(e, "mp3") || !strcmp(e, "m4a") || !strcmp(e, "wav") || !strcmp(e, "ogg") || !strcmp(e, "opus") || !strcmp(e, "mid") || !strcmp(e, "midi"); }
 
 class FilesApp : public AppFrame {
 public:
@@ -3185,6 +3185,15 @@ static const char ABOUT_TEXT[] =
 "Files drag and drop from your computer onto the desktop, pictures can open in full colour, and the page even fetches "
 "weather, headlines and stock prices for the board. A $5 chip with no screen, no speaker and no keyboard ends up with "
 "all three, on any device you already own.\n"
+"#Smaller and smarter, not bigger\n"
+"When space is tight, the answer is better squeezing, not more hardware. Screenshots and pictures save as PNG through "
+"TidyOS's own compressor: a whole screen in about 15 KB instead of 900 KB as a BMP, every pixel exact - and the BMP to PNG "
+"button shrinks old pictures the same way. Music can be Opus, the modern codec that sounds like an MP3 at about a third "
+"of the size: the flasher page turns MP3, WAV and FLAC into Opus right in your browser, keeping the title, artist and "
+"cover, so a 3.8 MB song becomes about 1.4 MB and photos shrink from megabytes to a couple of hundred KB. "
+"MIDI songs are only a few KB each and still fill the room with music. The spelling dictionary, the world map and the "
+"field guides are packed to a fraction of their size, and documents load a piece at a time. That is how a computer "
+"with half a megabyte of memory and a few megabytes of storage holds a whole office, a jukebox and a game shelf.\n"
 "#About 23,000 lines of code\n"
 "Around 23,000 lines of C++ make up the system and its apps, plus about 3,000 more of built-in data (a spelling "
 "dictionary, a world map, field guides). Its own PNG picture compressor and reader, MIDI player, spreadsheet engine, "
