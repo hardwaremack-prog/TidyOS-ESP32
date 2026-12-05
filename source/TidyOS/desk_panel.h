@@ -442,6 +442,11 @@ static void drawDeskStats(Canvas * cv, int x, int y, int xr, int yMax)
   cv->setPenColor(T.text);
   cv->drawLine(x, y, xr, y);
   y += 3;
+  cv->setBrushColor(T.win);
+  cv->setPenColor(T.accent);
+  cv->drawText(f, x, y, "System Info:");
+  y += LH;
+  if (y + LH > yMax) return;
   char v[96];
   int kx = x, vx = x + cv->textExtent(f, "Disk") + 10;
   auto row = [&](const char * k, const char * val) {
@@ -609,7 +614,11 @@ static void drawDeskPanel(Canvas * cv)
   }
   // world times
   cv->drawLine(x, y - 2, r.X2 - 10, y - 2);
-  y += 4;
+  y += 2;
+  cv->setPenColor(T.accent);
+  cv->drawText(&FONT_std_12, x, y, "World Time:");
+  cv->setPenColor(T.text);
+  y += 15;
   static const char * Z[3][2] = { { "Moscow", "MSK-3" }, { "Los Angeles", "PST8PDT,M3.2.0,M11.1.0" }, { "Tokyo", "JST-9" } };
   for (int i = 0; i < 3; ++i) {
     struct tm w; zoneTime(Z[i][1], now, w);
@@ -636,12 +645,16 @@ static void drawDeskPanel(Canvas * cv)
   cv->setBrushColor(T.face);
   cv->drawText(&FONT_std_12, s_affBtn.X1 + 8, s_affBtn.Y1 + 1, ">>");
   cv->setBrushColor(T.win);
+  cv->setPenColor(T.accent);
+  cv->drawText(&FONT_std_12, x, y + 1, "Daily affirmation:");
+  cv->setPenColor(T.text);
+  y += 16;
   int base = (t.tm_yday + t.tm_year) % NAFFIRM;
   for (int k = 0; k < s_affShown; ++k) {
     std::string a = AFFIRM[(base + k) % NAFFIRM];
     const fabgl::FontInfo * af = s_affShown == 1 ? &FONT_std_14 : &FONT_std_12;
     int lh = s_affShown == 1 ? 18 : 14;
-    int maxW = PANEL_W - 22 - (k == 0 ? 36 : 0), lines = 0, maxLines = s_affShown == 1 ? 3 : 2;
+    int maxW = PANEL_W - 22, lines = 0, maxLines = s_affShown == 1 ? 3 : 2;
     while (!a.empty() && lines < maxLines) {
       size_t cut = a.size();
       while (cv->textExtent(af, a.substr(0, cut).c_str()) > maxW) { size_t sp = a.rfind(' ', cut - 1); if (sp == std::string::npos || sp == 0) break; cut = sp; }
