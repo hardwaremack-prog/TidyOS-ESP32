@@ -1782,7 +1782,15 @@ public:
     } else if (!url.empty())
       snprintf(b, sizeof(b), "Sharing on Wi-Fi: open %s in a browser", url.c_str());
     else if (FileBrowser::getFSInfo(sd ? DriveType::SDCard : DriveType::SPIFFS, 0, &total, &used))
-      snprintf(b, sizeof(b), "%s   %lld MB free of %lld MB", fl->dir.c_str(), (total - used) >> 20, total >> 20);
+    {
+      auto sz = [](int64_t v, char * o, size_t n) {          // KB under a megabyte (the board's flash is 576 KB)
+        if (v >= 1000LL << 20) snprintf(o, n, "%.1f GB", v / 1073741824.0);
+        else if (v >= 1LL << 20) snprintf(o, n, "%lld MB", (long long)(v >> 20));
+        else snprintf(o, n, "%lld KB", (long long)(v >> 10));
+      };
+      char fr[20], to[20]; sz(total - used, fr, sizeof(fr)); sz(total, to, sizeof(to));
+      snprintf(b, sizeof(b), "%.50s   %s free of %s", fl->dir.c_str(), fr, to);
+    }
     else
       snprintf(b, sizeof(b), "%s", fl->dir.c_str());
     info->setText(b);
