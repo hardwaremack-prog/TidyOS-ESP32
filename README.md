@@ -41,6 +41,8 @@ A tiny general-purpose computer on a NodeMCU ESP32:
 
 ## A whole computer on a $5 chip
 
+**Read the full story in [About TidyOS](docs/ABOUT.md)** - the same text as the About screen built into TidyOS (click the TidyOS logo on its taskbar): real multitasking, half a megabyte, VGA and HTML5, the mesh, a 1984 Macintosh compared, and running it when the grid is down.
+
 TidyOS isn't a demo or a single app. It's a complete desktop operating system: windows you can drag, minimize and close, a taskbar with a clock, a file system, a Wi-Fi network stack, a web server, printing, messaging, updates, office apps and games. All of it runs on one **ESP32**, a chip made for smart plugs and sensors.
 
 ### What it has to work with
