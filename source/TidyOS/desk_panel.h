@@ -537,11 +537,9 @@ static void drawDeskStats(Canvas * cv, int x, int y, int xr, int yMax)
   cv->setPenColor(T.text); cv->drawText(f, x + cv->textExtent(f, "Flash") + 6, y, v);
   y += LH;
   if (y + LH > yMax) return;
-  // 4 (if there's room): RAM low point and biggest piece, and the SD card when the flash bar is shown
-  snprintf(b, sizeof(b), "low %uK  piece %uK", (unsigned)(heap_caps_get_minimum_free_size(MALLOC_CAP_8BIT) / 1024), (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_8BIT) / 1024));
-  cv->setPenColor(T.accent); cv->drawText(f, x, y, "Mem");
-  cv->setPenColor(T.text); cv->drawText(f, x + cv->textExtent(f, "Flash") + 6, y, b);
-  if (flT > 0 && sdT > 0) { sz(sdT - sdU, a, sizeof(a)); char c2[24]; snprintf(c2, sizeof(c2), "%s free", a); gauge(x + half, half, "SD", sdU, sdT, c2); }
+  // 4 (if there's room): the SD card, when the flash bar took the slot above
+  if (flT > 0 && sdT > 0) { sz(sdT - sdU, a, sizeof(a)); char c2[24]; snprintf(c2, sizeof(c2), "%s free", a); gauge(x, half - 6, "SD", sdU, sdT, c2); }
+}
 }
 #endif
 
