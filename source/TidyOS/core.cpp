@@ -197,6 +197,9 @@ std::string toLatin1(const char * s)
     o += cp < 0x100 ? (char)cp : cp == 0x2018 || cp == 0x2019 ? '\'' : cp == 0x201C || cp == 0x201D ? '"' : cp == 0x2013 || cp == 0x2014 ? '-' : '?';
     p += n + 1;
   }
+  // names copied through a program that encoded them twice ("FÃ¼r" for "Für"): undo the second layer too
+  for (size_t i = 0; i + 1 < o.size(); ++i)
+    if (((uint8_t)o[i] == 0xC2 || (uint8_t)o[i] == 0xC3) && ((uint8_t)o[i + 1] & 0xC0) == 0x80) return toLatin1(o.c_str());
   return o;
 }
 
