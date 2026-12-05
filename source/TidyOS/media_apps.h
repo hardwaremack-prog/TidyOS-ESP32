@@ -94,6 +94,48 @@ struct Ditherer {
   }
 };
 
+// ---- the picture cache (the shrunk, dithered picture the view paints from): 4 bits a pixel, so half the size it
+// was - it lives on the board's small flash when there's no SD card. Header: width, height (2 x 16 bits), then
+// the 16 palette bytes (RGBA2222); rows of (width + 1) / 2 bytes, two pixels each.
+static uint8_t s_pvMap[256];                          // RGBA2222 byte -> palette index
+static void pvHeader(FILE * out, int w, int h)
+{
+  Ditherer d;
+  uint8_t pal[16];
+  memset(s_pvMap, 0, sizeof(s_pvMap));
+  for (int i = 0; i < 16; ++i) { pal[i] = i < d.n ? d.out[i] : 0xC0; if (i < d.n) s_pvMap[d.out[i]] = i; }
+  uint16_t hd[2] = { (uint16_t)w, (uint16_t)h };
+  fwrite(hd, 2, 2, out);
+  fwrite(pal, 1, 16, out);
+}
+static void pvRows(FILE * out, const uint8_t * px, int w, int rows)
+{
+  uint8_t b[320];
+  int rb = (w + 1) / 2;
+  for (int r = 0; r < rows; ++r, px += w) {
+    for (int i = 0; i < rb; ++i) {
+      uint8_t a = s_pvMap[px[i * 2]], c = (i * 2 + 1 < w) ? s_pvMap[px[i * 2 + 1]] : 0;
+      b[i % sizeof(b)] = (a << 4) | c;
+      if (i % sizeof(b) == sizeof(b) - 1 || i == rb - 1) fwrite(b, 1, i % sizeof(b) + 1, out);
+    }
+  }
+}
+// room for the cache? On the board's flash a nearly full disk gets very slow (it seemed to lock up), so keep
+// a margin. "" or what to say.
+static std::string pvRoom(int w, int h)
+{
+  std::string c = pvCache();
+  if (c.compare(0, strlen(FLASH_MOUNT), FLASH_MOUNT) != 0) return "";
+  int64_t t = 0, u = 0;
+  if (!FileBrowser::getFSInfo(DriveType::SPIFFS, 0, &t, &u)) return "";
+  int64_t need = 4 + 16 + (int64_t)((w + 1) / 2) * h + 48 * 1024, have = t - u;
+  if (have >= need) return "";
+  char b[200];
+  snprintf(b, sizeof(b), "Not enough room on the board's storage to show this (needs %d KB free, has %d KB). Delete some files, or use an SD card. Save as PNG still works.",
+           (int)(need / 1024), (int)(have / 1024));
+  return b;
+}
+
 // ---- JPEG (tjpgd in the ESP32's ROM)
 struct JpgJob {
   FILE * f;
@@ -113,7 +155,7 @@ static UINT jpgOut(JDEC * jd, void * bitmap, JRECT * r)
 {
   JpgJob * j = (JpgJob *)jd->device;
   if (j->stripeTop != r->top) {                      // a new row of blocks: write out the last one
-    if (j->stripeTop >= 0) fwrite(j->stripe, 1, (size_t)j->w * j->stripeRows, j->out);
+    if (j->stripeTop >= 0) pvRows(j->out, j->stripe, j->w, j->stripeRows);
     j->stripeTop = r->top;
     j->stripeRows = 0;
     memset(j->stripe, 0xFF, (size_t)j->w * 16);
@@ -130,6 +172,7 @@ static UINT jpgOut(JDEC * jd, void * bitmap, JRECT * r)
 // decodes a picture into the cache file; returns "" or an error message
 static std::string pvDecode(const std::string & path, int & outW, int & outH, int & srcW, int & srcH)
 {
+  remove(pvCache().c_str());                          // (its room counts as free for the new one)
   FILE * f = fopen(path.c_str(), "rb");
   if (!f) return "Can't open that file.";
   std::string err;
@@ -146,16 +189,18 @@ static std::string pvDecode(const std::string & path, int & outW, int & outH, in
       int k = 0;                                   // decode at 1/1, 1/2, 1/4 or 1/8 size to fit
       while (k < 3 && ((int)(jd.width >> k) > PV_W || (int)(jd.height >> k) > PV_H)) ++k;
       j.w = jd.width >> k; j.h = jd.height >> k;  // (still too big at 1/8: the view shows the top-left)
+      err = pvRoom(j.w, j.h);
+      if (err.empty()) {
       j.stripe = (uint8_t *)malloc((size_t)j.w * 16 + 16);
       j.out = fopen(pvCache().c_str(), "wb");
       if (!j.stripe || !j.out) err = !j.stripe ? "Not enough memory to open this picture." : "Can't write the picture cache.";
       else {
-        uint16_t hd[2] = { (uint16_t)j.w, (uint16_t)j.h };
-        fwrite(hd, 2, 2, j.out);
+        pvHeader(j.out, j.w, j.h);
         res = jd_decomp(&jd, jpgOut, k);
-        if (j.stripeTop >= 0) fwrite(j.stripe, 1, (size_t)j.w * j.stripeRows, j.out);
+        if (j.stripeTop >= 0) pvRows(j.out, j.stripe, j.w, j.stripeRows);
         if (res != JDR_OK) err = "That JPEG is damaged.";
         outW = j.w; outH = j.h;
+      }
       }
       if (j.out) fclose(j.out);
       free(j.stripe);
@@ -164,26 +209,29 @@ static std::string pvDecode(const std::string & path, int & outW, int & outH, in
   } else if (!strcmp(e, "png")) {                   // PNG: row by row, shrunk to fit and dithered like the rest
     float sc = 1; int W = 0, H = 0, ow = 0, oh = 0, next = 0;
     uint8_t * line = nullptr; FILE * out = nullptr;
+    std::string roomErr;
     Ditherer dz;
     err = pngr::read(f, [&](int w, int hh) {
       srcW = W = w; srcH = H = hh;
       sc = fmaxf(1.0f, fmaxf((float)w / PV_W, (float)hh / PV_H));
       ow = imax(1, (int)(w / sc)); oh = imax(1, (int)(hh / sc));
+      roomErr = pvRoom(ow, oh);
+      if (!roomErr.empty()) return false;
       line = (uint8_t *)malloc(ow);
       out = fopen(pvCache().c_str(), "wb");
       if (!line || !out) return false;
-      uint16_t hd[2] = { (uint16_t)ow, (uint16_t)oh };
-      fwrite(hd, 2, 2, out);
+      pvHeader(out, ow, oh);
       return true;
     }, [&](int y, const uint8_t * rgb) {
       while (next < oh && imin(H - 1, (int)(next * sc)) <= y) {
         for (int ox = 0; ox < ow; ++ox) { const uint8_t * q = rgb + imin(W - 1, (int)(ox * sc)) * 3; line[ox] = dz.px(ox, next, q[0], q[1], q[2]); }
-        fwrite(line, 1, ow, out);
+        pvRows(out, line, ow, 1);
         ++next;
       }
       if ((y & 15) == 15) vTaskDelay(1);
     });
-    if (err.empty() && (!line || !out)) err = !out && line ? "Can't write the picture cache." : "Not enough memory to open this picture.";
+    if (!roomErr.empty()) err = roomErr;
+    else if (err.empty() && (!line || !out)) err = !out && line ? "Can't write the picture cache." : "Not enough memory to open this picture.";
     outW = ow; outH = oh;
     if (out) fclose(out);
     free(line);
@@ -206,13 +254,14 @@ static std::string pvDecode(const std::string & path, int & outW, int & outH, in
         srcW = w; srcH = hh;
         float sc = fmaxf(1.0f, fmaxf((float)w / PV_W, (float)hh / PV_H));
         int ow = imax(1, (int)(w / sc)), oh = imax(1, (int)(hh / sc));
-        uint8_t * row = (uint8_t *)malloc(rowBytes);
-        uint8_t * line = (uint8_t *)malloc(ow);
-        FILE * out = fopen(pvCache().c_str(), "wb");
-        if (!row || !line || !out) err = "Not enough memory to open this picture.";
+        err = pvRoom(ow, oh);
+        uint8_t * row = err.empty() ? (uint8_t *)malloc(rowBytes) : nullptr;
+        uint8_t * line = err.empty() ? (uint8_t *)malloc(ow) : nullptr;
+        FILE * out = err.empty() ? fopen(pvCache().c_str(), "wb") : nullptr;
+        if (!err.empty()) ;
+        else if (!row || !line || !out) err = !out && row && line ? "Can't write the picture cache." : "Not enough memory to open this picture.";
         else {
-          uint16_t hd[2] = { (uint16_t)ow, (uint16_t)oh };
-          fwrite(hd, 2, 2, out);
+          pvHeader(out, ow, oh);
           Ditherer dz;
           for (int oy = 0; oy < oh; ++oy) {
             int sy = imin(hh - 1, (int)(oy * sc));
@@ -229,7 +278,7 @@ static std::string pvDecode(const std::string & path, int & outW, int & outH, in
               }
               line[ox] = dz.px(ox, oy, r, g, b);
             }
-            fwrite(line, 1, ow, out);
+            pvRows(out, line, ow, 1);
           }
           outW = ow; outH = oh;
         }
@@ -270,14 +319,21 @@ public:
     FILE * f = fopen(pvCache().c_str(), "rb");
     if (!f) return;
     const int RS = 4;                                // rows per strip (w <= 616: ~2.5 KB)
-    uint8_t * strip = (uint8_t *)malloc((size_t)dw * RS);
+    uint8_t pal[16];
+    fseek(f, 4, SEEK_SET);
+    if (fread(pal, 1, 16, f) != 16) { fclose(f); return; }
+    int rb = (w + 1) / 2, db = (dw + 1) / 2;          // packed: 2 pixels a byte
+    uint8_t * strip = (uint8_t *)malloc((size_t)dw * RS + db);
     if (!strip) { fclose(f); return; }
+    uint8_t * pk = strip + (size_t)dw * RS;
     int ya = imax(0, clip.Y1 - y0), yb = imin(dh - 1, clip.Y2 - y0);
     for (int y = ya; y <= yb; y += RS) {
       int n = imin(RS, yb - y + 1);
       for (int i = 0; i < n; ++i) {
-        fseek(f, 4 + (long)(y + i) * w, SEEK_SET);
-        if (fread(strip + i * dw, 1, dw, f) != (size_t)dw) memset(strip + i * dw, 0xFF, dw);
+        uint8_t * o = strip + i * dw;
+        fseek(f, 20 + (long)(y + i) * rb, SEEK_SET);
+        if (fread(pk, 1, db, f) != (size_t)db) { memset(o, 0xFF, dw); continue; }
+        for (int x = 0; x < dw; ++x) o[x] = pal[(x & 1) ? (pk[x >> 1] & 15) : (pk[x >> 1] >> 4)];
       }
       Bitmap bm(dw, n, strip, PixelFormat::RGBA2222);
       cv->drawBitmap(x0, y0 + y, &bm);
@@ -321,8 +377,14 @@ public:
     info->setText("Opening..."); info->repaint();
     int w = 0, h = 0, sw = 0, sh = 0;
     std::string err = pvDecode(p, w, h, sw, sh);
-    if (!err.empty()) { view->w = view->h = 0; view->repaint(); info->setText(err.c_str()); info->repaint(); return; }
-    path = p;
+    path = p;                                        // (even when it can't be shown: Save as PNG still works on it)
+    if (!err.empty()) {
+      view->w = view->h = 0; view->repaint();
+      info->setText(err.size() > 60 ? (baseName(p).substr(0, 30) + ": can't show it - see the message").c_str() : err.c_str()); info->repaint();
+      if (err.size() > 60) gApp->messageBox("Pictures", err.c_str(), "OK", nullptr, nullptr, uiMessageBoxIcon::Info);
+      setTitle(("Pictures - " + baseName(p)).c_str());
+      return;
+    }
     view->w = w; view->h = h;
     view->repaint();
     char b[120];
