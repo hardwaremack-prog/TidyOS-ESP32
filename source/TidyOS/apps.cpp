@@ -3225,13 +3225,14 @@ public:
   int top = 0;               // first line shown
   int total = 0;             // lines in all (worked out when drawn)
   std::string live;          // the live facts about this board, added at the end
+  std::function<void()> onScroll;   // brings the live facts up to date before a redraw
   AboutView(uiWindow * p, Point pos, Size sz) : uiControl(p, pos, sz, true, 0) {
     windowStyle().borderSize = 1; windowStyle().borderColor = T.shadow;
     windowStyle().activeBorderColor = T.shadow; windowStyle().focusedBorderColor = T.shadow;
     windowProps().focusable = true;
   }
   int rowsShown() { return clientRect(uiOrigin::Window).height() / 16; }
-  void scroll(int by) { int t = imax(0, imin(imax(0, total - rowsShown()), top + by)); if (t != top) { top = t; repaint(); } }
+  void scroll(int by) { int t = imax(0, imin(imax(0, total - rowsShown()), top + by)); if (t != top) { top = t; if (onScroll) onScroll(); repaint(); } }
   // walks the text line by line (wrapped to the width); calls out(y-line, heading?, text)
   template <typename F> int layout(Canvas * cv, int width, F out) {
     std::string all = std::string(ABOUT_TEXT) + live;
@@ -3296,8 +3297,7 @@ public:
     button("Scroll down", cx + 116, by, 110)->onClick = [this]() { view->scroll(view->rowsShown() - 1); };
     button("Close", cx + 536 - 80, by, 80)->onClick = [this]() { uiEvent ev(this, UIEVT_CLOSE); gApp->postEvent(&ev); };
     refresh();
-    startTimer(5000);
-    onTimer = [this](uiTimerHandle) { refresh(); view->repaint(); };
+    view->onScroll = [this]() { refresh(); };       // (no timer: redrawing every few seconds made it flash)
   }
   void refresh() {
     char b[600];
