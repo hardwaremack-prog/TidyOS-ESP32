@@ -35,6 +35,7 @@ Settings gSet;
 uiApp *  gApp = nullptr;
 volatile uint64_t gNetRx = 0, gNetTx = 0;
 volatile bool gOpenTaskMgr = false;
+static bool s_openAbout = false;      // the logo was clicked: open About on the next tick (not inside the click)
 volatile bool gRestartReq = false;
 static RTC_NOINIT_ATTR uint32_t s_waitViewer;   // set by Restart: the start-up screen waits for the browser to come back
 volatile bool gSleepReq = false;     // the page's Sleep button   // the page's Restart button
@@ -727,7 +728,7 @@ public:
       case UIEVT_MOUSEBUTTONDOWN:
         if (event->params.mouse.changedButton == 1) {
           int mx = event->params.mouse.status.X, my = event->params.mouse.status.Y;
-          if (my >= SCREEN_H - BAR_H && s_logoBox.X2 > 0 && mx >= s_logoBox.X1 && mx <= s_logoBox.X2) { openAbout(); break; }   // the logo: About TidyOS
+          if (my >= SCREEN_H - BAR_H && s_logoBox.X2 > 0 && mx >= s_logoBox.X1 && mx <= s_logoBox.X2) { s_openAbout = true; break; }   // the logo: About TidyOS
           if (my >= SCREEN_H - BAR_H && s_cpuBox.X2 > 0 && mx >= s_cpuBox.X1 && mx <= s_cpuBox.X2) { openSystem(); break; }   // CPU box: Task Manager
           if (my >= SCREEN_H - BAR_H && mx >= s_optBtn.X1 && mx <= s_optBtn.X2 && s_optBtn.X2 > 0) {
             optimizeRam();
@@ -825,6 +826,7 @@ public:
           }
         }
         if (gOpenTaskMgr) { gOpenTaskMgr = false; openSystem(); }
+        if (s_openAbout) { s_openAbout = false; Serial.printf("[TidyOS] open About, free RAM %u (biggest %u)\n", (unsigned)ramFree(), (unsigned)ramBiggest()); openAbout(); }
         alarmTick();                                // Clock alarm + Print Screen
         deskDropTick();                             // files dropped on the page: where do they go?
 #ifdef TIDYOS_HTML5

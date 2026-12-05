@@ -3231,65 +3231,112 @@ static const char ABOUT_TEXT[] =
 class AboutView : public uiControl {
 public:
   int top = 0;               // first line shown
-  int total = 0;             // lines in all (worked out when drawn)
   std::string live;          // the live facts about this board, added at the end
   std::function<void()> onScroll;   // brings the live facts up to date before a redraw
+  // the wrapped lines, worked out once (and again when the live facts change): word by word, each word measured once
+  struct Line { uint8_t head, part; uint16_t off, len; };      // a piece of the text (no copies: saves RAM)
+  std::vector<Line> lines;
+  bool stale = true;
   AboutView(uiWindow * p, Point pos, Size sz) : uiControl(p, pos, sz, true, 0) {
     windowStyle().borderSize = 1; windowStyle().borderColor = T.shadow;
     windowStyle().activeBorderColor = T.shadow; windowStyle().focusedBorderColor = T.shadow;
     windowProps().focusable = true;
   }
+  void setLive(const std::string & s) { if (s != live) { live = s; stale = true; } }
+  static const int SB = 14;                        // the scroll bar on the right
+  bool dragging = false; int dragDy = 0;
+  // the thumb's place on the bar (y1, y2), from where the text is scrolled to
+  void thumb(const Rect & cr, int & y1, int & y2) {
+    int n = imax(1, (int)lines.size()), rows = rowsShown(), h = cr.height() - 2;
+    int th = imax(20, h * imin(rows, n) / n);
+    int range = imax(1, n - rows);
+    y1 = cr.Y1 + 1 + (h - th) * imin(top, range) / range; y2 = y1 + th - 1;
+  }
+  void drawBar(Canvas * cv, const Rect & cr) {
+    int x1 = cr.X2 - SB + 1, x2 = cr.X2;
+    cv->setBrushColor(T.face); cv->fillRectangle(x1, cr.Y1, x2, cr.Y2);
+    cv->setPenColor(T.shadow); cv->drawLine(x1, cr.Y1, x1, cr.Y2);
+    int y1, y2; thumb(cr, y1, y2);
+    cv->setBrushColor(dragging ? T.accent : T.shadow); cv->fillRectangle(x1 + 3, y1, x2 - 2, y2);
+  }
+  void scrollTo(int t) { t = imax(0, imin(imax(0, (int)lines.size() - rowsShown()), t)); if (t != top) { top = t; if (onScroll) onScroll(); repaint(); } }
   int rowsShown() { return clientRect(uiOrigin::Window).height() / 16; }
-  void scroll(int by) { int t = imax(0, imin(imax(0, total - rowsShown()), top + by)); if (t != top) { top = t; if (onScroll) onScroll(); repaint(); } }
-  // walks the text line by line (wrapped to the width); calls out(y-line, heading?, text)
-  template <typename F> int layout(Canvas * cv, int width, F out) {
-    std::string all = std::string(ABOUT_TEXT) + live;
-    int line = 0;
-    size_t p = 0;
-    while (p < all.size()) {
-      size_t e = all.find('\n', p); if (e == std::string::npos) e = all.size();
-      std::string para = all.substr(p, e - p);
-      p = e + 1;
-      bool head = !para.empty() && para[0] == '#';
-      if (head) { para = para.substr(1); if (line) { out(line, false, ""); ++line; } }
-      const fabgl::FontInfo * f = head ? &FONT_std_16 : &FONT_std_14;
-      while (!para.empty()) {
-        size_t cut = para.size();
-        while (cv->textExtent(f, para.substr(0, cut).c_str()) > width) {
-          size_t sp = para.rfind(' ', cut - 1);
-          if (sp == std::string::npos || sp == 0) { cut = imax(1, (int)cut - 1); continue; }
-          cut = sp;
-        }
-        out(line, head, para.substr(0, cut));
-        ++line;
-        para = cut < para.size() ? para.substr(para[cut] == ' ' ? cut + 1 : cut) : "";
+  void scroll(int by) { int t = imax(0, imin(imax(0, (int)lines.size() - rowsShown()), top + by)); if (t != top) { top = t; if (onScroll) onScroll(); repaint(); } }
+  const char * src(int part) { return part == 0 ? ABOUT_TEXT : live.c_str(); }
+  void wrapPara(Canvas * cv, int part, size_t start, size_t n, bool head, int width) {
+    const fabgl::FontInfo * f = head ? &FONT_std_16 : &FONT_std_14;
+    const char * p = src(part) + start;
+    int spW = cv->textExtent(f, " ");
+    char w[64];
+    long ls = -1; size_t le = 0; int curW = 0;       // the line so far: [ls, le)
+    size_t i = 0;
+    while (i < n) {
+      while (i < n && p[i] == ' ') ++i;
+      size_t s = i; while (i < n && p[i] != ' ') ++i;
+      if (i == s) break;
+      size_t wl = imin((int)(i - s), (int)sizeof(w) - 1); memcpy(w, p + s, wl); w[wl] = 0;
+      int ww = cv->textExtent(f, w);
+      if (ls >= 0 && curW + spW + ww > width) { lines.push_back({ (uint8_t)head, (uint8_t)part, (uint16_t)(start + ls), (uint16_t)(le - ls) }); ls = -1; curW = 0; }
+      if (ls < 0) { ls = s; curW = ww; } else curW += spW + ww;
+      le = i;
+    }
+    if (ls >= 0) lines.push_back({ (uint8_t)head, (uint8_t)part, (uint16_t)(start + ls), (uint16_t)(le - ls) });
+  }
+  void build(Canvas * cv, int width) {
+    lines.clear();
+    for (int part = 0; part < 2; ++part) {
+      const char * base = src(part), * t = base;
+      while (*t) {
+        const char * e = strchr(t, '\n'); size_t n = e ? (size_t)(e - t) : strlen(t);
+        bool head = n && t[0] == '#';
+        if (head) { if (!lines.empty()) lines.push_back({ 0, 0, 0, 0 }); wrapPara(cv, part, t + 1 - base, n - 1, true, width); }
+        else if (n) wrapPara(cv, part, t - base, n, false, width);
+        t += n; if (*t == '\n') ++t;
       }
     }
-    return line;
+    stale = false;
   }
   void processEvent(uiEvent * e) override {
     uiControl::processEvent(e);
-    if (e->id == UIEVT_MOUSEWHEEL) { scroll(-e->params.mouse.status.wheelDelta * 3); return; }
+    if (e->id == UIEVT_MOUSEWHEEL) { scroll(-e->params.mouse.status.wheelDelta * 2); return; }
     if (e->id == UIEVT_KEYDOWN) {
       int vk = e->params.key.VK;
       if (vk == VK_DOWN) scroll(1); else if (vk == VK_UP) scroll(-1);
-      else if (vk == VK_PAGEDOWN || vk == VK_SPACE) scroll(rowsShown() - 1); else if (vk == VK_PAGEUP) scroll(-(rowsShown() - 1));
+      else if (vk == VK_PAGEDOWN || vk == VK_SPACE) scroll(rowsShown() - 2); else if (vk == VK_PAGEUP) scroll(-(rowsShown() - 2));
+      return;
+    }
+    if (e->id == UIEVT_MOUSEBUTTONDOWN || e->id == UIEVT_MOUSEMOVE || e->id == UIEVT_MOUSEBUTTONUP) {
+      Rect cr = clientRect(uiOrigin::Window);
+      int mx = e->params.mouse.status.X, my = e->params.mouse.status.Y;
+      int y1, y2; thumb(cr, y1, y2);
+      int range = imax(1, (int)lines.size() - rowsShown()), h = cr.height() - 2 - (y2 - y1 + 1);
+      if (e->id == UIEVT_MOUSEBUTTONDOWN && mx > cr.X2 - SB) {
+        if (my < y1) scroll(-(rowsShown() - 2));            // above the thumb: a page up
+        else if (my > y2) scroll(rowsShown() - 2);          // below: a page down
+        else { dragging = true; dragDy = my - y1; repaint(); }
+      } else if (e->id == UIEVT_MOUSEMOVE && dragging && h > 0) {
+        scrollTo((my - dragDy - cr.Y1 - 1) * range / h);
+      } else if (e->id == UIEVT_MOUSEBUTTONUP && dragging) { dragging = false; repaint(); }
       return;
     }
     if (e->id != UIEVT_PAINT) return;
     Rect cr = clientRect(uiOrigin::Window);
     beginPaint(e, cr);
     auto cv = canvas();
+    if (stale) build(cv, cr.width() - 20 - SB);
     cv->setBrushColor(T.win);
     cv->fillRectangle(cr);
     int rows = rowsShown();
-    total = layout(cv, cr.width() - 20, [&](int line, bool head, const std::string & t) {
-      if (line < top || line >= top + rows || t.empty()) return;
-      int y = cr.Y1 + 2 + (line - top) * 16;
+    char t[160];
+    for (int k = top; k < (int)lines.size() && k < top + rows; ++k) {
+      if (!lines[k].len) continue;
+      size_t n = imin((int)lines[k].len, (int)sizeof(t) - 1);
+      memcpy(t, src(lines[k].part) + lines[k].off, n); t[n] = 0;
       cv->setBrushColor(T.win);
-      cv->setPenColor(head ? T.accent : T.text);
-      cv->drawText(head ? &FONT_std_16 : &FONT_std_14, cr.X1 + 10, y, t.c_str());
-    });
+      cv->setPenColor(lines[k].head ? T.accent : T.text);
+      cv->drawText(lines[k].head ? &FONT_std_16 : &FONT_std_14, cr.X1 + 10, cr.Y1 + 2 + (k - top) * 16, t);
+    }
+    drawBar(cv, cr);
   }
 };
 
@@ -3301,14 +3348,16 @@ public:
   AboutApp() : AppFrame("About TidyOS", Point(40, 20), Size(560, 420), &inst) {
     view = new AboutView(this, Point(cx, cy), Size(536, 336));
     int by = cy + 344;
-    button("Scroll up", cx, by, 110)->onClick = [this]() { view->scroll(-(view->rowsShown() - 1)); };
-    button("Scroll down", cx + 116, by, 110)->onClick = [this]() { view->scroll(view->rowsShown() - 1); };
+    button("Scroll up", cx, by, 110)->onClick = [this]() { view->scroll(-5); };     // a few lines at a time
+    button("Scroll down", cx + 116, by, 110)->onClick = [this]() { view->scroll(5); };
     button("Close", cx + 536 - 80, by, 80)->onClick = [this]() { uiEvent ev(this, UIEVT_CLOSE); gApp->postEvent(&ev); };
     refresh();
     view->onScroll = [this]() { refresh(); };       // (no timer: redrawing every few seconds made it flash)
   }
   void refresh() {
-    char b[600];
+    static char b[640];                             // (static: kept off the small UI stack)
+    char net[64] = "Not on home Wi-Fi.";
+    if (WiFi.status() == WL_CONNECTED) { IPAddress ip = WiFi.localIP(); snprintf(net, sizeof(net), "On Wi-Fi at %u.%u.%u.%u, signal %d dBm.", ip[0], ip[1], ip[2], ip[3], (int)WiFi.RSSI()); }
     unsigned long up = (unsigned long)(esp_timer_get_time() / 1000000ULL);
     int64_t t = 0, u = 0; char fl[48] = "";
     if (gFlashMounted && FileBrowser::getFSInfo(DriveType::SPIFFS, 0, &t, &u)) snprintf(fl, sizeof(fl), ", %u KB of its own storage free", (unsigned)((t - u) / 1024));
@@ -3320,8 +3369,8 @@ public:
       (unsigned)(ESP.getFlashChipSize() >> 20), fl,
       (unsigned)(ramFree() / 1024), (unsigned)(heap_caps_get_total_size(MALLOC_CAP_8BIT) / 1024),
       (unsigned)(heap_caps_get_minimum_free_size(MALLOC_CAP_8BIT) / 1024), (unsigned)(up / 3600), (unsigned)(up / 60 % 60),
-      gColors, WiFi.status() == WL_CONNECTED ? ("On Wi-Fi at " + WiFi.localIP().toString() + ", signal " + String(WiFi.RSSI()) + " dBm.").c_str() : "Not on home Wi-Fi.");
-    view->live = b;
+      gColors, net);
+    view->setLive(b);
   }
 };
 AppFrame * AboutApp::inst = nullptr;
