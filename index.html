@@ -97,7 +97,13 @@
     <p class="edition html5-only"><b>HTML5 edition:</b> no monitor or resistors needed. The desktop shows in a web browser on any phone, tablet or PC on your Wi-Fi, and that browser is the keyboard and mouse. Bluetooth is off to leave more memory for apps.</p>
     <p>Plug your NodeMCU ESP32 into this computer with USB, then click the button. Works in <b>Chrome or Edge</b> on a computer.</p>
     <p><span id="installer"><button id="install-label">Install TidyOS (VGA)</button></span>
-      <label class="ins-erase"><input type="checkbox" id="insErase"> Erase device first (fresh start)</label></p>
+      <label class="ins-erase"><input type="checkbox" id="insErase"> Erase device first (fresh start)</label>
+      <label class="ins-erase">Speed <select id="insSpeed">
+        <option value="115200">115200 (safe, about 2 min)</option>
+        <option value="230400">230400</option>
+        <option value="460800">460800</option>
+        <option value="921600">921600 (fastest, about 30 s)</option>
+      </select></label></p>
     <div class="fb-status" id="insStatus" hidden><div class="fb-bar"><div id="insFill"></div></div><div id="insMsg"></div></div>
     <div class="edition"><b>Won't connect by itself?</b> The installer waits up to <b>90 seconds</b> for the board: while it says <i>Waiting for the board</i>, press and <b>hold BOOT</b>
       (tap <b>EN</b> / RST while still holding it if it doesn't start), and keep holding until it says <i>Connected</i>.
@@ -716,6 +722,7 @@ function friendly(e) {
   return m + '. Unplug the board, plug it back in, and try again. If it keeps failing, hold BOOT, tap EN, then let go of BOOT, and try again.';
 }
 
+try { const v = localStorage.getItem('tidyInsSpeed'); if (v) $('insSpeed').value = v; } catch {}
 // ---- Install: our own installer (instead of the stock one), so it can wait for the BOOT button
 $('install-label').onclick = async () => {
   at = 'ins'; let c, port;
@@ -736,10 +743,14 @@ $('install-label').onclick = async () => {
       files.push({ data: bin, address: p.offset });
     }
     // fast first; if the USB link garbles at that speed ("Invalid head of packet"), again more slowly
-    const SPEEDS = [115200];          // the board's own speed: the NodeMCU's USB chip garbles faster ones
+    // the speed picked (remembered); if the USB link garbles at it, once more at the safe 115200
+    const pick = +$('insSpeed').value || 115200;
+    try { localStorage.setItem('tidyInsSpeed', pick); } catch {}
+    const SPEEDS = pick > 115200 ? [pick, 115200] : [115200];
+    let usedSpeed = 0;
     for (let k = 0; ; k++) {
       try {
-        c = await connect(port, SPEEDS[k]);
+        c = await connect(port, SPEEDS[k]); usedSpeed = SPEEDS[k];
         if (!/ESP32/.test(String(c.chip)) || /S2|S3|C3|C6|H2/.test(String(c.chip))) { const x = new Error(`This is an ${c.chip}: TidyOS here is for the original ESP32 (NodeMCU-32S)`); x.plain = true; throw x; }
         const erase = $('insErase').checked, t0 = Date.now();
         if (erase) show('Erasing the board (about 15 seconds)…', 0);
@@ -755,13 +766,13 @@ $('install-label').onclick = async () => {
         break;
       } catch (e) {
         if (e && e.plain || k + 1 >= SPEEDS.length || !/head of packet|corrupt|noise|Timed? ?out|timeout|checksum|Failed to|read/i.test(String(e && e.message || e))) throw e;
-        show('The USB link garbled at full speed - trying again more slowly (hold BOOT if it says Waiting)…', 0);
+        show(`The USB link garbled at ${SPEEDS[k]} - trying again at the safe 115200 (hold BOOT if it says Waiting)…`, 0);
         if (c) { try { await c.transport.disconnect(); } catch {} c = null; }
         await new Promise(r => setTimeout(r, 800));
       }
     }
     const erase = $('insErase').checked;
-    show(`TidyOS ${m.version} installed - the board is restarting.` + (erase ? ' It starts fresh: set up Wi-Fi again.' : ' Your Wi-Fi, settings and files are kept.'), 1);
+    show(`TidyOS ${m.version} installed (at ${usedSpeed}) - the board is restarting.` + (erase ? ' It starts fresh: set up Wi-Fi again.' : ' Your Wi-Fi, settings and files are kept.'), 1);
   } catch (e) { show(friendly(e)); }
   finally { if (c) await done(c); busy(false); btn.disabled = false; }
 };
