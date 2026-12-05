@@ -983,7 +983,7 @@ private:
     std::string notice = msgLastNotice();
     if (!notice.empty()) snprintf(b, sizeof(b), "%s", notice.substr(0, 40).c_str());
 #ifdef TIDYOS_HTML5
-    else snprintf(b, sizeof(b), "RAM %uK free", (unsigned)(ramFree() / 1024));   // (the desktop panel shows "of" the total)
+    else snprintf(b, sizeof(b), "RAM %uK", (unsigned)(ramFree() / 1024));   // (the desktop panel shows "of" the total)
 #else
     else snprintf(b, sizeof(b), "Keyboard: %s  Mouse: %s   RAM %uK", inputKeyboards() ? "on" : "--", inputMice() ? "on" : "--", (unsigned)(ramFree() / 1024));
 #endif
