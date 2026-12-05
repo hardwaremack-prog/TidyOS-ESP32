@@ -79,6 +79,7 @@ bool ramForMedia();                        // core.cpp: room for the music/pictu
 // ---------------------------------------------------------------- storage
 // Where TidyOS keeps its own data files ("/SD/tidyos" or "/flash")
 std::string dataPath(const char * name);
+std::string fitFlashName(const std::string & path);  // shortens a too-long name on the flash (31 chars max)
 std::string flashFolder(const char * name);   // /flash/<name> (made if needed): Docs, Music, Pictures
 bool makeFolder(const std::string & path);    // works on the flash too (no real folders there)
 bool removeFolder(const std::string & path);

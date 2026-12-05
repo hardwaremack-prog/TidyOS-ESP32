@@ -157,6 +157,28 @@ std::string flashFolder(const char * name)
   return p;
 }
 
+// the board's own storage keeps names to 31 characters, folder included ("/Music/song.mid"). A longer name
+// is shortened (keeping its .mid / .png ending) so a move or save works instead of failing.
+std::string fitFlashName(const std::string & path)
+{
+  if (!isFlashPath(path)) return path;
+  const size_t LIM = 31;
+  std::string rel = path.substr(strlen(FLASH_MOUNT));          // "/Music/Play-That-Funky-Music.mid"
+  if (rel.size() <= LIM) return path;
+  size_t sl = rel.find_last_of('/');
+  std::string dir = rel.substr(0, sl + 1), base = rel.substr(sl + 1), ext;
+  size_t dot = base.find_last_of('.');
+  if (dot != std::string::npos && base.size() - dot <= 6) { ext = base.substr(dot); base = base.substr(0, dot); }
+  if (dir.size() + ext.size() + 1 > LIM) return path;           // can't help it
+  base = base.substr(0, LIM - dir.size() - ext.size());
+  return std::string(FLASH_MOUNT) + dir + base + ext;
+}
+static void makeFlashFolders()
+{
+  if (!gFlashMounted) return;
+  for (const char * n : { "Docs", "Music", "Pictures" }) flashFolder(n);
+}
+
 std::string documentsDir()
 {
   if (gSDMounted) return SD_MOUNT "/Documents";
@@ -732,13 +754,17 @@ public:
             }
           }
 #endif
-          if (!showingHint() && s_newsCount) {                       // the NEWS tag: turn the scroll around
+          if (!showingHint() && (s_newsCount || s_stkCount)) {       // the NEWS / STOCKS tag: turn that line around
             Canvas cv(s_dc);
-            Rect q = newsTagRect(&cv);
-            if (q.X2 > q.X1 && mx >= q.X1 && mx <= q.X2 && my >= q.Y1 && my <= q.Y2) {
-              newsTickerTurn(&cv);
+            Ticker * hit = nullptr;
+            for (Ticker * t : { &s_newsT, &s_stkT }) {
+              Rect q = tickerTagRect(&cv, *t);
+              if (q.X2 > q.X1 && mx >= q.X1 && mx <= q.X2 && my >= q.Y1 && my <= q.Y2) hit = t;
+            }
+            if (hit) {
+              tickerTurn(*hit);
 #ifdef TIDYOS_HTML5
-              deskNote("News", s_tickRev ? "Scrolling right (backwards)" : "Scrolling left (normal)");
+              deskNote(hit == &s_stkT ? "Stocks" : "News", hit->rev ? "Scrolling right (backwards)" : "Scrolling left (normal)");
               repaint(deskPanelRect());
 #else
               repaint(newsTickerRect());
@@ -827,9 +853,10 @@ public:
           std::string n = s_bootNote; s_bootNote.clear();
           gApp->messageBox("Update", n.c_str(), "OK", nullptr, nullptr, uiMessageBoxIcon::Info);
         }
-        if (s_newsCount && !showingHint() && !tickerCovered()) {      // the news line, every 100 ms
+        if ((s_newsCount || s_stkCount) && !showingHint() && !tickerCovered()) {   // the news and stock lines, every 100 ms
           Canvas tc(s_dc);
-          if (newsTickerStep(&tc)) repaint(newsTickerRect());
+          bool a = tickerStep(&tc, s_newsT), b = tickerStep(&tc, s_stkT);
+          if (a || b) repaint(newsTickerRect());
         }
         if (++m_tick % 10) break;                   // the rest once a second (timer: 100 ms)
         netTick();
@@ -956,7 +983,7 @@ private:
     std::string notice = msgLastNotice();
     if (!notice.empty()) snprintf(b, sizeof(b), "%s", notice.substr(0, 40).c_str());
 #ifdef TIDYOS_HTML5
-    else snprintf(b, sizeof(b), "RAM %uK of %uK", (unsigned)(ramFree() / 1024), (unsigned)(heap_caps_get_total_size(MALLOC_CAP_8BIT) / 1024));   // free, of all TidyOS can use
+    else snprintf(b, sizeof(b), "RAM %uK", (unsigned)(ramFree() / 1024));   // (the desktop panel shows "of" the total)
 #else
     else snprintf(b, sizeof(b), "Keyboard: %s  Mouse: %s   RAM %uK", inputKeyboards() ? "on" : "--", inputMice() ? "on" : "--", (unsigned)(ramFree() / 1024));
 #endif
@@ -1051,9 +1078,17 @@ private:
       // groups, each centred on the bar, with a thin divider between them
       auto ty = [&](const fabgl::FontInfo * f) { return by + 1 + (BAR_H - 1 - (int)f->height) / 2; };
       auto divider = [&](int x) { cv->setPenColor(T.shadow); cv->drawLine(x, by + 4, x, SCREEN_H - 4); cv->setPenColor(T.text); };
-      int x = 8;
-      cv->drawText(&FONT_std_14, x, ty(&FONT_std_14), "TidyOS");
-      x += cv->textExtent(&FONT_std_14, "TidyOS") + 6;
+      int x = 4;
+      {                                                   // the logo (as on TidyOS Pro, without the PRO badge): "TidyOS" in a rounded box
+        const fabgl::FontInfo * fT = &FONT_std_14;
+        int x0 = x, y0 = by + 2, y1 = SCREEN_H - 3, tx = x0 + 4, x1 = tx + cv->textExtent(fT, "TidyOS") + 3;
+        cv->setPenColor(T.text);
+        cv->drawLine(x0 + 2, y0, x1 - 2, y0); cv->drawLine(x0 + 2, y1, x1 - 2, y1);
+        cv->drawLine(x0, y0 + 2, x0, y1 - 2); cv->drawLine(x1, y0 + 2, x1, y1 - 2);
+        cv->setPixel(x0 + 1, y0 + 1); cv->setPixel(x1 - 1, y0 + 1); cv->setPixel(x0 + 1, y1 - 1); cv->setPixel(x1 - 1, y1 - 1);
+        cv->drawText(fT, tx, ty(fT), "TidyOS");
+        x = x1 + 8;
+      }
       std::string vid = std::string("v" TIDYOS_VERSION "  ") + boardId().substr(7);     // version and this board's number
       cv->drawText(&FONT_std_12, x, ty(&FONT_std_12), vid.c_str());
       x += cv->textExtent(&FONT_std_12, vid.c_str()) + 8;
@@ -1261,6 +1296,7 @@ void sdTurnOff()
     Serial.println("[TidyOS] SD card turned off");
   }
   if (!gFlashMounted) gFlashMounted = FileBrowser::mountSPIFFS(true, FLASH_MOUNT, 2);
+  makeFlashFolders();
 }
 
 #ifdef TIDYOS_HTML5
@@ -1334,15 +1370,26 @@ static void splashLogo()
   Canvas cv(s_dc);
   cv.setBrushColor(T.desk);
   cv.clear();
-  // the logo: a "T" made of five tidy blocks
+  // the logo (as on TidyOS Pro, without PRO): the five-block "T" as a mast sending out radio waves
   int bs = 40, lx = 140, ly = 110;
   logoBlock(cv, lx,          ly,      bs, T.face);
-  logoBlock(cv, lx + bs,     ly,      bs, T.face);
+  logoBlock(cv, lx + bs,     ly,      bs, T.accent);      // the top of the mast
   logoBlock(cv, lx + bs * 2, ly,      bs, T.face);
   logoBlock(cv, lx + bs,     ly + bs, bs, T.face);
   logoBlock(cv, lx + bs,     ly + bs * 2, bs, T.face);
+  cv.setPenColor(T.win);                                  // radio waves off the top block, both sides
+  int cxw = lx + bs + bs / 2, cyw = ly + bs / 2;
+  for (int r = 1; r <= 3; ++r) {
+    int rr = bs / 2 + 8 + r * 10;
+    for (int a = -35; a <= 35; a += 3) {
+      float ra = a * 0.0174533f;
+      int dx = (int)(rr * cosf(ra)), dy = (int)(rr * sinf(ra));
+      cv.setPixel(cxw + dx + bs, cyw + dy);  cv.setPixel(cxw + dx + bs + 1, cyw + dy);
+      cv.setPixel(cxw - dx - bs, cyw + dy);  cv.setPixel(cxw - dx - bs - 1, cyw + dy);
+    }
+  }
   // wordmark
-  int tx = lx + bs * 3 + 30;
+  int tx = lx + bs * 3 + 60;                              // (room for the waves)
   drawBig(cv, &FONT_std_24, tx + 3, ly + 13, "TidyOS", 3, T.text);        // shadow
   drawBig(cv, &FONT_std_24, tx, ly + 10, "TidyOS", 3, T.win);
   cv.setPenColor(T.deskText);
@@ -1806,6 +1853,7 @@ void setup()
   splash(gSDMounted ? "SD card found" : gSet.sdOn ? "No SD card - preparing internal storage..." : "Preparing internal storage...", 30);
 
   if (!gSDMounted) gFlashMounted = FileBrowser::mountSPIFFS(true, FLASH_MOUNT, 2);
+  makeFlashFolders();
   memLog("display + storage");
   checkUpdateNote();
   makeDirs();
