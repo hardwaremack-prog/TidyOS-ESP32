@@ -466,6 +466,8 @@ static void drawNewsTicker(Canvas * cv) { drawTicker(cv, s_newsT); drawTicker(cv
 // a little resource box under the news: uptime, memory, network, storage (as many rows as fit above the map)
 static void drawDeskStats(Canvas * cv, int x, int y, int xr, int yMax)
 {
+  // compact: the heading shares its line with uptime and CPU, and memory / storage are little bar graphs
+  // side by side, so it all fits in the room above the map
   const fabgl::FontInfo * f = &FONT_std_12;
   const int LH = 14;
   if (y + LH + 4 > yMax) return;
@@ -473,60 +475,73 @@ static void drawDeskStats(Canvas * cv, int x, int y, int xr, int yMax)
   cv->drawLine(x, y, xr, y);
   y += 3;
   cv->setBrushColor(T.win);
-  cv->setPenColor(T.accent);
-  cv->drawText(f, x, y, "System Info:");
-  y += LH;
-  if (y + LH > yMax) return;
   char v[96];
-  int kx = x, vx = x + cv->textExtent(f, "Disk") + 10;
-  auto row = [&](const char * k, const char * val) {
-    if (y + LH > yMax) return;
-    std::string t = val;
-    while (t.size() > 4 && cv->textExtent(f, t.c_str()) > xr - vx) { t.resize(t.size() - 4); t += "..."; }
-    cv->setBrushColor(T.win);
-    cv->setPenColor(T.accent); cv->drawText(f, kx, y, k);
-    cv->setPenColor(T.text);   cv->drawText(f, vx, y, t.c_str());
-    y += LH;
-  };
-  // up: days, hours, minutes since it started
+  // 1: System Info:  up 2m  240 MHz  browser on
   unsigned long up = (unsigned long)(esp_timer_get_time() / 1000000ULL);
   unsigned d = up / 86400, h = up / 3600 % 24, m = up / 60 % 60;
-  if (d) snprintf(v, sizeof(v), "%ud %uh %um", d, h, m); else if (h) snprintf(v, sizeof(v), "%uh %um", h, m); else snprintf(v, sizeof(v), "%um", m);
-  char cpu[24]; snprintf(cpu, sizeof(cpu), "   CPU %u MHz", (unsigned)getCpuFrequencyMhz());
-  strlcat(v, cpu, sizeof(v));
-  row("Up", v);
-  // memory: free now, the lowest it's been, and the biggest single piece
-  snprintf(v, sizeof(v), "%u of %u KB free  low %u  piece %u", (unsigned)(ramFree() / 1024), (unsigned)(heap_caps_get_total_size(MALLOC_CAP_8BIT) / 1024),
-           (unsigned)(heap_caps_get_minimum_free_size(MALLOC_CAP_8BIT) / 1024), (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_8BIT) / 1024));
-  row("RAM", v);
-  // network: the Wi-Fi it's on (signal, address), else the hotspot
+  char ut[24];
+  if (d) snprintf(ut, sizeof(ut), "%ud %uh", d, h); else if (h) snprintf(ut, sizeof(ut), "%uh %um", h, m); else snprintf(ut, sizeof(ut), "%um", m);
+  cv->setPenColor(T.accent); cv->drawText(f, x, y, "System Info:");
+  int tx = x + cv->textExtent(f, "System Info:") + 6;
+  snprintf(v, sizeof(v), "up %s  %u MHz  %s", ut, (unsigned)getCpuFrequencyMhz(), screenViewer() ? "browser on" : "no browser");
+  if (tx + cv->textExtent(f, v) > xr) snprintf(v, sizeof(v), "up %s  %u MHz", ut, (unsigned)getCpuFrequencyMhz());
+  cv->setPenColor(T.text); cv->drawText(f, tx, y, v);
+  y += LH;
+  // a key, a little bar (how full) and what's free
+  auto gauge = [&](int gx, int gw, const char * k, int64_t used, int64_t total, const char * freeTxt) {
+    cv->setBrushColor(T.win);
+    cv->setPenColor(T.accent); cv->drawText(f, gx, y, k);
+    int bx = gx + cv->textExtent(f, k) + 4, bw = 40, by = y + 3, bh = 8;
+    cv->setPenColor(T.text); cv->drawRectangle(bx, by, bx + bw - 1, by + bh - 1);
+    int fill = total > 0 ? (int)((bw - 2) * (used > total ? total : used) / total) : 0;
+    if (fill > 0) { cv->setBrushColor(used * 10 > total * 9 ? T.text : T.accent); cv->fillRectangle(bx + 1, by + 1, bx + fill, by + bh - 2); }
+    cv->setBrushColor(T.win); cv->setPenColor(T.text);
+    std::string t = freeTxt;
+    int maxW = gx + gw - (bx + bw + 4);
+    while (t.size() > 2 && cv->textExtent(f, t.c_str()) > maxW) t.resize(t.size() - 1);
+    cv->drawText(f, bx + bw + 4, y, t.c_str());
+  };
+  auto sz = [](int64_t b, char * o, size_t n) {
+    if (b >= 1000000000LL) snprintf(o, n, "%.1fG", b / 1e9); else if (b >= 1000000LL) snprintf(o, n, "%.0fM", b / 1e6); else snprintf(o, n, "%uK", (unsigned)(b / 1024));
+  };
+  // storage, looked at once a minute: the board's flash and the SD card
+  static int64_t flT = 0, flU = 0, sdT = 0, sdU = 0; static uint32_t stAt = 0; static bool stSD = false;
+  if (!stAt || millis() - stAt > 60000 || stSD != gSDMounted) {
+    stAt = millis() | 1; stSD = gSDMounted; flT = flU = sdT = sdU = 0;
+    int64_t t = 0, u = 0;
+    if (gFlashMounted && fabgl::FileBrowser::getFSInfo(fabgl::DriveType::SPIFFS, 0, &t, &u)) { flT = t; flU = u; }
+    t = u = 0;
+    if (gSDMounted && fabgl::FileBrowser::getFSInfo(fabgl::DriveType::SDCard, 0, &t, &u)) { sdT = t; sdU = u; }
+  }
+  if (y + LH > yMax) return;
+  // 2: RAM [###  ] 24K free     Flash [##   ] 300K free
+  int half = (xr - x) / 2;
+  size_t rt = heap_caps_get_total_size(MALLOC_CAP_8BIT), rf = ramFree();
+  char a[16], b[40];
+  snprintf(b, sizeof(b), "%uK free", (unsigned)(rf / 1024));
+  gauge(x, half - 6, "RAM", (int64_t)(rt - rf), (int64_t)rt, b);
+  if (flT > 0) { sz(flT - flU, a, sizeof(a)); snprintf(b, sizeof(b), "%s free", a); gauge(x + half, half, "Flash", flU, flT, b); }
+  else if (sdT > 0) { sz(sdT - sdU, a, sizeof(a)); snprintf(b, sizeof(b), "%s free", a); gauge(x + half, half, "SD", sdU, sdT, b); }
+  y += LH;
+  if (y + LH > yMax) return;
+  // 3: the Wi-Fi it's on (signal, address), else the hotspot
+  cv->setBrushColor(T.win);
   if (WiFi.status() == WL_CONNECTED) {
     IPAddress ip = WiFi.localIP();
-    wifi_ap_record_t ap; char ssid[33] = "Wi-Fi";
-    if (esp_wifi_sta_get_ap_info(&ap) == ESP_OK) strlcpy(ssid, (const char *)ap.ssid, sizeof(ssid));
     int rs = WiFi.RSSI();
     const char * q = rs > -60 ? "strong" : rs > -72 ? "good" : rs > -82 ? "weak" : "poor";
-    snprintf(v, sizeof(v), "%u.%u.%u.%u  %d dBm %s  %s", ip[0], ip[1], ip[2], ip[3], rs, q, ssid);
-  } else if (screenApOn()) {
-    snprintf(v, sizeof(v), "Hotspot %s  (%d joined)  10.1.1.250", boardId().c_str(), (int)WiFi.softAPgetStationNum());
-  } else snprintf(v, sizeof(v), "Not connected");
-  row("Net", v);
-  // storage: free space on the SD card (or the board's own storage), looked at once a minute
-  static int64_t stT = 0, stU = 0; static uint32_t stAt = 0; static bool stSD = false;
-  if (!stAt || millis() - stAt > 60000 || stSD != gSDMounted) {
-    stAt = millis() | 1; stSD = gSDMounted; stT = stU = 0;
-    int64_t t = 0, u = 0;
-    if (gSDMounted ? fabgl::FileBrowser::getFSInfo(fabgl::DriveType::SDCard, 0, &t, &u)
-                   : (gFlashMounted && fabgl::FileBrowser::getFSInfo(fabgl::DriveType::SPIFFS, 0, &t, &u))) { stT = t; stU = u; }
-  }
-  auto sz = [](int64_t b, char * o, size_t n) {
-    if (b >= 1000000000LL) snprintf(o, n, "%.1f GB", b / 1e9); else if (b >= 1000000LL) snprintf(o, n, "%.0f MB", b / 1e6); else snprintf(o, n, "%u KB", (unsigned)(b / 1024));
-  };
-  if (stT > 0) {
-    char a[16], b[16]; sz(stT - stU, a, sizeof(a)); sz(stT, b, sizeof(b));
-    snprintf(v, sizeof(v), "%s %s free of %s   %s", gSDMounted ? "SD" : "Board", a, b, screenViewer() ? "browser on" : "no browser");
-  } else snprintf(v, sizeof(v), "No storage   %s", screenViewer() ? "browser on" : "no browser");
-  row("Disk", v);
+    snprintf(v, sizeof(v), "%u.%u.%u.%u  %d dBm %s", ip[0], ip[1], ip[2], ip[3], rs, q);
+  } else if (screenApOn()) snprintf(v, sizeof(v), "Hotspot 10.1.1.250 (%d joined)", (int)WiFi.softAPgetStationNum());
+  else snprintf(v, sizeof(v), "Not connected");
+  cv->setPenColor(T.accent); cv->drawText(f, x, y, "Net");
+  cv->setPenColor(T.text); cv->drawText(f, x + cv->textExtent(f, "Flash") + 6, y, v);
+  y += LH;
+  if (y + LH > yMax) return;
+  // 4 (if there's room): RAM low point and biggest piece, and the SD card when the flash bar is shown
+  snprintf(b, sizeof(b), "low %uK  piece %uK", (unsigned)(heap_caps_get_minimum_free_size(MALLOC_CAP_8BIT) / 1024), (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_8BIT) / 1024));
+  cv->setPenColor(T.accent); cv->drawText(f, x, y, "Mem");
+  cv->setPenColor(T.text); cv->drawText(f, x + cv->textExtent(f, "Flash") + 6, y, b);
+  if (flT > 0 && sdT > 0) { sz(sdT - sdU, a, sizeof(a)); char c2[24]; snprintf(c2, sizeof(c2), "%s free", a); gauge(x + half, half, "SD", sdU, sdT, c2); }
 }
 #endif
 
