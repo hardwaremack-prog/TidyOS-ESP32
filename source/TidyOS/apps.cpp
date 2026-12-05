@@ -3243,6 +3243,23 @@ public:
     windowProps().focusable = true;
   }
   void setLive(const std::string & s) { if (s != live) { live = s; stale = true; } }
+  static const int SB = 14;                        // the scroll bar on the right
+  bool dragging = false; int dragDy = 0;
+  // the thumb's place on the bar (y1, y2), from where the text is scrolled to
+  void thumb(const Rect & cr, int & y1, int & y2) {
+    int n = imax(1, (int)lines.size()), rows = rowsShown(), h = cr.height() - 2;
+    int th = imax(20, h * imin(rows, n) / n);
+    int range = imax(1, n - rows);
+    y1 = cr.Y1 + 1 + (h - th) * imin(top, range) / range; y2 = y1 + th - 1;
+  }
+  void drawBar(Canvas * cv, const Rect & cr) {
+    int x1 = cr.X2 - SB + 1, x2 = cr.X2;
+    cv->setBrushColor(T.face); cv->fillRectangle(x1, cr.Y1, x2, cr.Y2);
+    cv->setPenColor(T.shadow); cv->drawLine(x1, cr.Y1, x1, cr.Y2);
+    int y1, y2; thumb(cr, y1, y2);
+    cv->setBrushColor(dragging ? T.accent : T.shadow); cv->fillRectangle(x1 + 3, y1, x2 - 2, y2);
+  }
+  void scrollTo(int t) { t = imax(0, imin(imax(0, (int)lines.size() - rowsShown()), t)); if (t != top) { top = t; if (onScroll) onScroll(); repaint(); } }
   int rowsShown() { return clientRect(uiOrigin::Window).height() / 16; }
   void scroll(int by) { int t = imax(0, imin(imax(0, (int)lines.size() - rowsShown()), top + by)); if (t != top) { top = t; if (onScroll) onScroll(); repaint(); } }
   const char * src(int part) { return part == 0 ? ABOUT_TEXT : live.c_str(); }
@@ -3281,18 +3298,32 @@ public:
   }
   void processEvent(uiEvent * e) override {
     uiControl::processEvent(e);
-    if (e->id == UIEVT_MOUSEWHEEL) { scroll(-e->params.mouse.status.wheelDelta * 3); return; }
+    if (e->id == UIEVT_MOUSEWHEEL) { scroll(-e->params.mouse.status.wheelDelta * 2); return; }
     if (e->id == UIEVT_KEYDOWN) {
       int vk = e->params.key.VK;
       if (vk == VK_DOWN) scroll(1); else if (vk == VK_UP) scroll(-1);
-      else if (vk == VK_PAGEDOWN || vk == VK_SPACE) scroll(rowsShown() - 1); else if (vk == VK_PAGEUP) scroll(-(rowsShown() - 1));
+      else if (vk == VK_PAGEDOWN || vk == VK_SPACE) scroll(rowsShown() - 2); else if (vk == VK_PAGEUP) scroll(-(rowsShown() - 2));
+      return;
+    }
+    if (e->id == UIEVT_MOUSEBUTTONDOWN || e->id == UIEVT_MOUSEMOVE || e->id == UIEVT_MOUSEBUTTONUP) {
+      Rect cr = clientRect(uiOrigin::Window);
+      int mx = e->params.mouse.status.X, my = e->params.mouse.status.Y;
+      int y1, y2; thumb(cr, y1, y2);
+      int range = imax(1, (int)lines.size() - rowsShown()), h = cr.height() - 2 - (y2 - y1 + 1);
+      if (e->id == UIEVT_MOUSEBUTTONDOWN && mx > cr.X2 - SB) {
+        if (my < y1) scroll(-(rowsShown() - 2));            // above the thumb: a page up
+        else if (my > y2) scroll(rowsShown() - 2);          // below: a page down
+        else { dragging = true; dragDy = my - y1; repaint(); }
+      } else if (e->id == UIEVT_MOUSEMOVE && dragging && h > 0) {
+        scrollTo((my - dragDy - cr.Y1 - 1) * range / h);
+      } else if (e->id == UIEVT_MOUSEBUTTONUP && dragging) { dragging = false; repaint(); }
       return;
     }
     if (e->id != UIEVT_PAINT) return;
     Rect cr = clientRect(uiOrigin::Window);
     beginPaint(e, cr);
     auto cv = canvas();
-    if (stale) build(cv, cr.width() - 20);
+    if (stale) build(cv, cr.width() - 20 - SB);
     cv->setBrushColor(T.win);
     cv->fillRectangle(cr);
     int rows = rowsShown();
@@ -3305,6 +3336,7 @@ public:
       cv->setPenColor(lines[k].head ? T.accent : T.text);
       cv->drawText(lines[k].head ? &FONT_std_16 : &FONT_std_14, cr.X1 + 10, cr.Y1 + 2 + (k - top) * 16, t);
     }
+    drawBar(cv, cr);
   }
 };
 
@@ -3316,8 +3348,8 @@ public:
   AboutApp() : AppFrame("About TidyOS", Point(40, 20), Size(560, 420), &inst) {
     view = new AboutView(this, Point(cx, cy), Size(536, 336));
     int by = cy + 344;
-    button("Scroll up", cx, by, 110)->onClick = [this]() { view->scroll(-(view->rowsShown() - 1)); };
-    button("Scroll down", cx + 116, by, 110)->onClick = [this]() { view->scroll(view->rowsShown() - 1); };
+    button("Scroll up", cx, by, 110)->onClick = [this]() { view->scroll(-5); };     // a few lines at a time
+    button("Scroll down", cx + 116, by, 110)->onClick = [this]() { view->scroll(5); };
     button("Close", cx + 536 - 80, by, 80)->onClick = [this]() { uiEvent ev(this, UIEVT_CLOSE); gApp->postEvent(&ev); };
     refresh();
     view->onScroll = [this]() { refresh(); };       // (no timer: redrawing every few seconds made it flash)
