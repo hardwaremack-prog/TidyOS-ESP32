@@ -114,6 +114,7 @@ static void forEachEntry(const std::string & dir, std::function<bool(const char 
       continue;
     }
     if (nm[0] == '.') continue;
+    if (!strcmp(nm, "view.raw") || !strcmp(nm, "doodle-undo.bin")) continue;   // TidyOS's own scratch files (Pictures, Doodle)
     if (!cb(nm, e->d_type == DT_DIR)) break;
   }
   closedir(d);
@@ -173,8 +174,9 @@ public:
           if (s) cv->fillRectangle(cr.X1, y, cr.X2, y + RH - 1);
           cv->setPenColor(s ? T.accentText : T.text);
           char b[80];
-          if (multi && !isDir) snprintf(b, sizeof(b), "%s %s", mk ? "[x]" : "[  ]", nm);
-          else snprintf(b, sizeof(b), isDir ? "[%s]" : "%s", nm);
+          std::string shown = toLatin1(nm);                 // accented letters (é, ü) as the font has them
+          if (multi && !isDir) snprintf(b, sizeof(b), "%s %s", mk ? "[x]" : "[  ]", shown.c_str());
+          else snprintf(b, sizeof(b), isDir ? "[%s]" : "%s", shown.c_str());
           // the size, on the right (files only)
           int nameRight = cr.X2 - 6;
           if (!isDir) {
