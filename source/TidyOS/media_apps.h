@@ -376,6 +376,8 @@ public:
   float vol = s_qVol;
   bool paused = false;
   int lastState = -1;
+  uint32_t startAt = 0, stuckSince = 0;   // when this song was asked for; since when it hasn't moved
+  int lastPos = -1, tries = 0;
 
   uiButton * tabMp3, * tabMidi;
   uiProgressBar * volBar;
@@ -436,6 +438,7 @@ public:
     fileServerMedia(true);
     playing = p; paused = false;
     lastState = 2;           // ignore "ended" until the browser has started this song (its last report may be the old song's)
+    startAt = millis(); stuckSince = 0; lastPos = -1;
     char v[24]; snprintf(v, sizeof(v), "v %.2f", vol);
     screenMedia(v);
     screenMedia((isMidiFile(p.c_str()) ? "m " : "a ") + fileServerMediaPath(p));
@@ -500,7 +503,24 @@ public:
     if (!screenViewer()) snprintf(b, sizeof(b), "The browser isn't connected - music stops with it.");
     else snprintf(b, sizeof(b), "%d:%02d / %d:%02d   volume %d%%", pos / 60, pos % 60, dur / 60, dur % 60, (int)(vol * 100 + 0.5f));
     timeLbl->setText(b); timeLbl->repaint();
-    if (st == 2 && lastState != 2) skip(1);       // song ended: next one
+    if (st == 2 && lastState != 2) {             // song ended: next one
+      Serial.printf("[TidyOS] song ended: %s - next\n", baseName(playing).c_str());
+      tries = 0; skip(1); lastState = 2; return;
+    }
+    // a song that never starts (the browser couldn't load it) or stops moving part way (the download broke off):
+    // on to the next one instead of sitting silent, up to 3 in a row
+    bool stuck = false;
+    if (!paused && st == 2 && lastState == 2 && millis() - startAt > 10000) stuck = true;        // never started
+    if (!paused && st == 1) {                     // (paused from the phone's controls reports 0: not stuck)
+      if (pos != lastPos || !stuckSince) { lastPos = pos; stuckSince = millis(); }
+      else if (millis() - stuckSince > 15000) stuck = true;                          // stopped moving
+    } else stuckSince = 0;
+    if (st == 1 && pos > 2) tries = 0;
+    if (stuck) {
+      Serial.printf("[TidyOS] song stuck (state %d at %d s): %s - trying the next\n", st, pos, baseName(playing).c_str());
+      if (++tries > 3) { Serial.println("[TidyOS] music stopped: 3 songs in a row wouldn't play"); stop(); tries = 0; return; }
+      skip(1); lastState = 2; return;
+    }
     lastState = st;
   }
   void onClosing() override {
@@ -640,7 +660,18 @@ void musicQuickTick()             // once a second: on to the next song when one
     if (!n.empty()) quickPlayFile(n);
     return;
   }
-  if (st == 1) s_qTries = 0;
+  static int lastPos = -1; static uint32_t stuckSince = 0;          // playing but not moving for 15 s: next song
+  if (st == 1) {
+    if (pos != lastPos || !stuckSince) { lastPos = pos; stuckSince = millis(); }
+    else if (millis() - stuckSince > 15000 && millis() - s_qStartAt > 15000) {
+      Serial.printf("[TidyOS] song stuck at %d s: %s - next\n", pos, baseName(s_qPlaying).c_str());
+      stuckSince = 0;
+      std::string n = randomSong(dirOf(s_qPlaying), baseName(s_qPlaying), m, !m);
+      if (!n.empty()) quickPlayFile(n);
+      return;
+    }
+  } else stuckSince = 0;
+  if (st == 1 && pos > 2) s_qTries = 0;
   s_qLast = st;
 }
 
