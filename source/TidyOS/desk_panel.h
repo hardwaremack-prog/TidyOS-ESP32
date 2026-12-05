@@ -243,6 +243,24 @@ static void drawWorldMap(Canvas * cv, int x0, int y0, time_t now)
       }
     }
   }
+  // black and white: land and sea come out the same colour, so draw the coasts as a dashed line (dark by day,
+  // light by night)
+  if (gColors <= 2) {
+    auto isLand = [&](int x, int y) { x = (x + W) % W; return y >= 0 && y < H && (WORLD_LAND[y * 18 + (x >> 3)] & (0x80 >> (x & 7))); };
+    for (int y = Y0; y < Y1; ++y) {
+      float lat = (90 - (y + 0.5f) * 180 / H) * PI / 180;
+      float sl = sinf(lat), cl = cosf(lat);
+      for (int x = 0; x < W; ++x) {
+        if (!isLand(x, y)) continue;
+        if (isLand(x - 1, y) && isLand(x + 1, y) && isLand(x, y - 1) && isLand(x, y + 1)) continue;   // inland
+        if ((x + y) & 1) continue;                                                              // dashed
+        float lon = (-180 + (x + 0.5f) * 360 / W) * PI / 180;
+        bool day = sl * sd + cl * cd * cosf(lon - sunLon) > 0.0f;
+        cv->setPenColor(day ? T.text : T.win);
+        cv->setPixel(x0 + x * S, y0 + y * S); cv->setPixel(x0 + x * S + 1, y0 + y * S + 1);
+      }
+    }
+  }
   cv->setPenColor(T.text);
   cv->drawRectangle(x0 - 1, y0 + Y0 * S - 1, x0 + W * S, y0 + Y1 * S);
   // you are here (from the same lookup as the weather)
