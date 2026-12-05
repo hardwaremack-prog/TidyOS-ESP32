@@ -754,13 +754,17 @@ public:
             }
           }
 #endif
-          if (!showingHint() && s_newsCount) {                       // the NEWS tag: turn the scroll around
+          if (!showingHint() && (s_newsCount || s_stkCount)) {       // the NEWS / STOCKS tag: turn that line around
             Canvas cv(s_dc);
-            Rect q = newsTagRect(&cv);
-            if (q.X2 > q.X1 && mx >= q.X1 && mx <= q.X2 && my >= q.Y1 && my <= q.Y2) {
-              newsTickerTurn(&cv);
+            Ticker * hit = nullptr;
+            for (Ticker * t : { &s_newsT, &s_stkT }) {
+              Rect q = tickerTagRect(&cv, *t);
+              if (q.X2 > q.X1 && mx >= q.X1 && mx <= q.X2 && my >= q.Y1 && my <= q.Y2) hit = t;
+            }
+            if (hit) {
+              tickerTurn(*hit);
 #ifdef TIDYOS_HTML5
-              deskNote("News", s_tickRev ? "Scrolling right (backwards)" : "Scrolling left (normal)");
+              deskNote(hit == &s_stkT ? "Stocks" : "News", hit->rev ? "Scrolling right (backwards)" : "Scrolling left (normal)");
               repaint(deskPanelRect());
 #else
               repaint(newsTickerRect());
@@ -849,9 +853,10 @@ public:
           std::string n = s_bootNote; s_bootNote.clear();
           gApp->messageBox("Update", n.c_str(), "OK", nullptr, nullptr, uiMessageBoxIcon::Info);
         }
-        if (s_newsCount && !showingHint() && !tickerCovered()) {      // the news line, every 100 ms
+        if ((s_newsCount || s_stkCount) && !showingHint() && !tickerCovered()) {   // the news and stock lines, every 100 ms
           Canvas tc(s_dc);
-          if (newsTickerStep(&tc)) repaint(newsTickerRect());
+          bool a = tickerStep(&tc, s_newsT), b = tickerStep(&tc, s_stkT);
+          if (a || b) repaint(newsTickerRect());
         }
         if (++m_tick % 10) break;                   // the rest once a second (timer: 100 ms)
         netTick();

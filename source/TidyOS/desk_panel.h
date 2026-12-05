@@ -63,7 +63,7 @@ void deskTempsFromPage(const char * t)
 // the News switch: off clears the headlines (the panel closes up); on asks the page for them again
 void deskNewsSet(bool on)
 {
-  if (!on) { s_newsCount = 0; s_newsVer++; }
+  if (!on) { s_newsCount = 0; s_newsVer++; s_stkCount = 0; s_stkVer++; }
 #ifdef TIDYOS_HTML5
   else screenMedia("w");
 #endif
@@ -339,98 +339,126 @@ static void drawTempGraph(Canvas * cv, int gx, int gy, int gw, int gh)
 }
 
 
-// ---- the news line: every headline in one loop ("headline   |   headline   |   ..."), gliding 2 pixels
-// every 100 ms without stopping, round and round. The NEWS tag shows the direction; tapping it turns the
+// ---- the news and stock lines: every item in one loop ("item   |   item   |   ..."), gliding 2 pixels every
+// 100 ms without stopping, round and round. The tag (NEWS / STOCKS) shows the direction; tapping it turns the
 // flow round right where it is (remembered).
-static Rect s_tickRect(0, 0, -1, -1);
-static bool s_tickRev = false;
-static std::string s_tickStr;                  // the loop: all headlines with separators
-static std::vector<uint8_t> s_tickW;           // each letter's width (worked out once per set of headlines)
-static std::vector<uint8_t> s_tickHead;        // which headline each letter belongs to (the dots under the tag)
-static int s_tickBuilt = -1;                   // the headlines' version the loop was built from
-static int s_tickIdx = 0, s_tickPx = 0;        // the letter at the left edge, and how far it has slid out
-static const char * newsTag() { return s_tickRev ? "NEWS >" : "< NEWS"; }
-static Rect newsTickerRect() { return s_tickRect; }
-static int tickTextX(Canvas * cv) { return s_tickRect.X1 + 9 + cv->textExtent(&FONT_std_12, newsTag()) + 12; }
-static void tickBuild(Canvas * cv)
+struct Ticker {
+  const char * fwd, * back, * pref;           // tag text each way, and where the direction is remembered
+  char (*items)[120]; int * count; volatile int * ver;
+  Rect rect = Rect(0, 0, -1, -1);
+  bool rev = false, loaded = false;
+  std::string str;                            // the loop: all items with separators
+  std::vector<uint8_t> w;                     // each letter's width (worked out once per set of items)
+  std::vector<uint8_t> head;                  // which item each letter belongs to (the dots under the tag)
+  int built = -1, idx = 0, px = 0;            // the version the loop was built from; the letter at the left edge
+  const char * tag() const { return rev ? back : fwd; }
+};
+// stock prices from the page (Anthropic, Nvidia and friends): "ANT 97.17 +1.2%"
+static char s_stk[12][120];
+static int s_stkCount = 0;
+static volatile int s_stkVer = 0;
+void deskStocksFromPage(const char * t)
 {
-  if (s_tickBuilt == s_newsVer) return;
-  s_tickBuilt = s_newsVer;
-  s_tickStr.clear(); s_tickW.clear(); s_tickHead.clear();
+  s_stkCount = 0;
+  if (gSet.newsOn) while (*t && s_stkCount < 12) {
+    const char * e = strchr(t, '\n');
+    size_t n = e ? (size_t)(e - t) : strlen(t);
+    if (n) snprintf(s_stk[s_stkCount++], sizeof(s_stk[0]), "%.*s", (int)(n < 40 ? n : 40), t);
+    t = e ? e + 1 : t + n;
+  }
+  s_stkVer++;
+  s_wxVer++;
+}
+static Ticker s_newsT = { "< NEWS", "NEWS >", "newsrev", s_news, &s_newsCount, &s_newsVer };
+static Ticker s_stkT  = { "< STOCKS", "STOCKS >", "stockrev", s_stk, &s_stkCount, &s_stkVer };
+static int tickTextX(Canvas * cv, Ticker & t) { return t.rect.X1 + 9 + cv->textExtent(&FONT_std_12, "< STOCKS") + 12; }
+static void tickBuild(Canvas * cv, Ticker & t)
+{
+  if (t.built == *t.ver) return;
+  t.built = *t.ver;
+  t.str.clear(); t.w.clear(); t.head.clear();
   static const char * SEP = "   |   ";
-  for (int h = 0; h < s_newsCount; ++h) {
-    std::string part = std::string(s_news[h]) + SEP;
+  for (int h = 0; h < *t.count; ++h) {
+    std::string part = std::string(t.items[h]) + SEP;
     for (char c : part) {
       char cs[2] = { c, 0 };
-      s_tickStr += c;
-      s_tickW.push_back((uint8_t)imax(1, cv->textExtent(&FONT_std_12, cs)));
-      s_tickHead.push_back((uint8_t)h);
+      t.str += c;
+      t.w.push_back((uint8_t)imax(1, cv->textExtent(&FONT_std_12, cs)));
+      t.head.push_back((uint8_t)h);
     }
   }
-  s_tickIdx = 0; s_tickPx = 0;
+  t.idx = 0; t.px = 0;
 }
-static void drawNewsTicker(Canvas * cv)
+static void drawTicker(Canvas * cv, Ticker & t)
 {
-  Rect k = s_tickRect;
+  Rect k = t.rect;
   if (k.X2 <= k.X1) return;
   const fabgl::FontInfo * f = &FONT_std_12;
   cv->setBrushColor(T.win);
   cv->fillRectangle(k.X1, k.Y1, k.X2, k.Y2);
-  if (!s_newsCount) return;
-  tickBuild(cv);
-  int n = s_tickStr.size();
+  if (!*t.count) return;
+  tickBuild(cv, t);
+  int n = t.str.size();
   if (!n) return;
-  if (s_tickIdx >= n) { s_tickIdx = 0; s_tickPx = 0; }
-  int xs = tickTextX(cv), xe = k.X2 - 8, y = k.Y1 + 2;
+  if (t.idx >= n) { t.idx = 0; t.px = 0; }
+  int xs = tickTextX(cv, t), xe = k.X2 - 8, y = k.Y1 + 2;
   std::string vis;                                  // from the left-edge letter round the loop to the right edge
-  int w = -s_tickPx;
-  for (int i = s_tickIdx, c = 0; c < n && xs + w < xe; ++c, i = (i + 1) % n) { vis += s_tickStr[i]; w += s_tickW[i]; }
+  int w = -t.px;
+  for (int i = t.idx, c = 0; c < n && xs + w < xe; ++c, i = (i + 1) % n) { vis += t.str[i]; w += t.w[i]; }
   cv->setPenColor(T.text); cv->setBrushColor(T.win);
-  cv->drawText(f, xs - s_tickPx, y, vis.c_str());
+  cv->drawText(f, xs - t.px, y, vis.c_str());
   cv->setBrushColor(T.win);                         // tidy edges: letters sliding in and out
   cv->fillRectangle(k.X1, k.Y1, xs - 1, k.Y2);
   cv->fillRectangle(xe + 1, k.Y1, k.X2, k.Y2);
-  int x0 = k.X1 + 9, tw = cv->textExtent(f, newsTag());      // the NEWS tag
+  int x0 = k.X1 + 9, tw = cv->textExtent(f, t.tag());      // the tag
   cv->setBrushColor(T.accent); cv->setPenColor(T.accentText);
   cv->fillRectangle(x0 - 3, k.Y1 + 1, x0 + tw + 2, k.Y2 - 1);
-  cv->drawText(f, x0, k.Y1 + 2, newsTag());
+  cv->drawText(f, x0, k.Y1 + 2, t.tag());
   cv->setBrushColor(T.win); cv->setPenColor(T.text);
-  int cur = s_tickHead[s_tickIdx];
-  for (int i = 0; i < s_newsCount; ++i) {            // little dots under the tag: the headline at the left edge
-    int dx = x0 + i * 6 - 1;
-    if (i == cur) cv->fillRectangle(dx, k.Y2 - 1, dx + 3, k.Y2); else cv->drawLine(dx, k.Y2, dx + 3, k.Y2);
+  int cur = t.head[t.idx], step = *t.count > 8 ? 4 : 6;
+  for (int i = 0; i < *t.count; ++i) {              // little dots under the tag: the item at the left edge
+    int dx = x0 + i * step - 1;
+    if (i == cur) cv->fillRectangle(dx, k.Y2 - 1, dx + step - 3, k.Y2); else cv->drawLine(dx, k.Y2, dx + step - 3, k.Y2);
   }
 }
-static Rect newsTagRect(Canvas * cv)
+static Rect tickerTagRect(Canvas * cv, Ticker & t)
 {
-  if (s_tickRect.X2 <= s_tickRect.X1) return Rect(0, 0, -1, -1);
-  int x0 = s_tickRect.X1 + 9;
-  return Rect(x0 - 3, s_tickRect.Y1, x0 + cv->textExtent(&FONT_std_12, newsTag()) + 2, s_tickRect.Y2);
+  if (t.rect.X2 <= t.rect.X1) return Rect(0, 0, -1, -1);
+  int x0 = t.rect.X1 + 9;
+  return Rect(x0 - 3, t.rect.Y1, x0 + cv->textExtent(&FONT_std_12, t.tag()) + 2, t.rect.Y2);
 }
-static void newsTickerTurn(Canvas * cv)
+static void tickerTurn(Ticker & t)
 {
-  s_tickRev = !s_tickRev;                           // the flow turns round where it is
-  s_prefs.putBool("newsrev", s_tickRev);
+  t.rev = !t.rev;                                   // the flow turns round where it is
+  s_prefs.putBool(t.pref, t.rev);
 }
 // every 100 ms; true when the line moved and needs redrawing
-static bool newsTickerStep(Canvas * cv)
+static bool tickerStep(Canvas * cv, Ticker & t)
 {
-  static bool loaded = false;
-  if (!loaded) { loaded = true; s_tickRev = s_prefs.getBool("newsrev", false); }
-  if (!s_newsCount || s_tickRect.X2 <= s_tickRect.X1) return false;
-  tickBuild(cv);
-  int n = s_tickStr.size();
+  if (!t.loaded) { t.loaded = true; t.rev = s_prefs.getBool(t.pref, false); }
+  if (!*t.count || t.rect.X2 <= t.rect.X1) return false;
+  tickBuild(cv, t);
+  int n = t.str.size();
   if (!n) return false;
-  if (s_tickIdx >= n) { s_tickIdx = 0; s_tickPx = 0; }
-  if (!s_tickRev) {                                 // gliding left
-    s_tickPx += 2;
-    while (s_tickPx >= s_tickW[s_tickIdx]) { s_tickPx -= s_tickW[s_tickIdx]; s_tickIdx = (s_tickIdx + 1) % n; }
+  if (t.idx >= n) { t.idx = 0; t.px = 0; }
+  if (!t.rev) {                                     // gliding left
+    t.px += 2;
+    while (t.px >= t.w[t.idx]) { t.px -= t.w[t.idx]; t.idx = (t.idx + 1) % n; }
   } else {                                          // gliding right
-    s_tickPx -= 2;
-    while (s_tickPx < 0) { s_tickIdx = (s_tickIdx + n - 1) % n; s_tickPx += s_tickW[s_tickIdx]; }
+    t.px -= 2;
+    while (t.px < 0) { t.idx = (t.idx + n - 1) % n; t.px += t.w[t.idx]; }
   }
   return true;
 }
+// both lines together: the area they cover (for repaints)
+static Rect newsTickerRect()
+{
+  Rect a = s_newsT.rect, b = s_stkT.rect;
+  if (b.X2 <= b.X1) return a;
+  if (a.X2 <= a.X1) return b;
+  return Rect(imin(a.X1, b.X1), imin(a.Y1, b.Y1), imax(a.X2, b.X2), imax(a.Y2, b.Y2));
+}
+static void drawNewsTicker(Canvas * cv) { drawTicker(cv, s_newsT); drawTicker(cv, s_stkT); }
 
 #ifdef TIDYOS_HTML5
 // a little resource box under the news: uptime, memory, network, storage (as many rows as fit above the map)
@@ -665,13 +693,19 @@ static void drawDeskPanel(Canvas * cv)
     y += 3;
   }
   // news: one line, the headlines taking turns (the desktop's timer slides it along and redraws just that strip)
+  if (s_newsCount || s_stkCount) cv->drawLine(x, y - 2, r.X2 - 10, y - 2);
   if (s_newsCount) {
-    cv->drawLine(x, y - 2, r.X2 - 10, y - 2);
-    s_tickRect = Rect(r.X1 + 1, y + 1, r.X2 - 1, y + 17);
-    drawNewsTicker(cv);
-  } else s_tickRect = Rect(0, 0, -1, -1);
+    s_newsT.rect = Rect(r.X1 + 1, y + 1, r.X2 - 1, y + 17);
+    drawTicker(cv, s_newsT);
+    y += 18;
+  } else s_newsT.rect = Rect(0, 0, -1, -1);
+  if (s_stkCount) {                                   // stock prices: one more line under the news
+    s_stkT.rect = Rect(r.X1 + 1, y + 1, r.X2 - 1, y + 17);
+    drawTicker(cv, s_stkT);
+    y += 18;
+  } else s_stkT.rect = Rect(0, 0, -1, -1);
 #ifdef TIDYOS_HTML5
-  drawDeskStats(cv, x, s_tickRect.X2 > s_tickRect.X1 ? s_tickRect.Y2 + 3 : y, r.X2 - 10, r.Y2 - 128);
+  drawDeskStats(cv, x, (s_newsCount || s_stkCount) ? y + 3 : y, r.X2 - 10, r.Y2 - 128);
 #endif
   // the map sits at the bottom
   drawWorldMap(cv, r.X1 + (PANEL_W - 288) / 2, r.Y2 - 124, now);
