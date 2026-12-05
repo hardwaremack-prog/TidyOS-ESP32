@@ -1747,6 +1747,7 @@ public:
     for (auto & n : names) { const char * e = fileExt(n.c_str()); if (!strcmp(e, "bmp")) bmps.push_back(n); }
     if (bmps.empty()) { info->setText("Click a .bmp picture first (or tick several with Select several)."); info->repaint(); return; }
     long before = 0, after = 0; int ok = 0; std::string err;
+    remove(dataPath("view.raw").c_str());          // Pictures' cache: its room on the flash goes to the PNGs
     std::vector<std::string> done;
     for (size_t k = 0; k < bmps.size(); ++k) {
       char b[90]; snprintf(b, sizeof(b), "Converting %d of %d: %.40s", (int)k + 1, (int)bmps.size(), bmps[k].c_str());

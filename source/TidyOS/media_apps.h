@@ -82,7 +82,7 @@ struct Ditherer {
   }
   uint8_t px(int x, int y, int r, int g, int b) const {
     static const int8_t B4[4][4] = { { 0, 8, 2, 10 }, { 12, 4, 14, 6 }, { 3, 11, 1, 9 }, { 15, 7, 13, 5 } };
-    int d = (B4[y & 3][x & 3] - 8) * (n <= 2 ? 16 : 6);
+    int d = (2 * B4[y & 3][x & 3] - 15) * (n <= 2 ? 8 : 3);   // -120..+120 (pure white stays white, black black)
     r += d; g += d; b += d;
     int best = 0; long bd = 1L << 30;
     for (int i = 0; i < n; ++i) {
@@ -98,26 +98,29 @@ struct Ditherer {
 // was - it lives on the board's small flash when there's no SD card. Header: width, height (2 x 16 bits), then
 // the 16 palette bytes (RGBA2222); rows of (width + 1) / 2 bytes, two pixels each.
 static uint8_t s_pvMap[256];                          // RGBA2222 byte -> palette index
+static int s_pvBpp = 4;                               // bits a pixel in the cache: 1 (black & white), 2 or 4
 static void pvHeader(FILE * out, int w, int h)
 {
   Ditherer d;
   uint8_t pal[16];
   memset(s_pvMap, 0, sizeof(s_pvMap));
   for (int i = 0; i < 16; ++i) { pal[i] = i < d.n ? d.out[i] : 0xC0; if (i < d.n) s_pvMap[d.out[i]] = i; }
-  uint16_t hd[2] = { (uint16_t)w, (uint16_t)h };
-  fwrite(hd, 2, 2, out);
+  s_pvBpp = d.n <= 2 ? 1 : d.n <= 4 ? 2 : 4;
+  uint16_t hd[3] = { (uint16_t)w, (uint16_t)h, (uint16_t)s_pvBpp };
+  fwrite(hd, 2, 3, out);
   fwrite(pal, 1, 16, out);
 }
+static const int PV_HEAD = 22;
+static int pvRowBytes(int w, int bpp) { return (w * bpp + 7) / 8; }
 static void pvRows(FILE * out, const uint8_t * px, int w, int rows)
 {
-  uint8_t b[320];
-  int rb = (w + 1) / 2;
+  static uint8_t b[1024];                             // (static: off the stack)
+  int per = 8 / s_pvBpp, wc = imin(w, (int)sizeof(b) * per), rb = pvRowBytes(w, s_pvBpp);
   for (int r = 0; r < rows; ++r, px += w) {
-    for (int i = 0; i < rb; ++i) {
-      uint8_t a = s_pvMap[px[i * 2]], c = (i * 2 + 1 < w) ? s_pvMap[px[i * 2 + 1]] : 0;
-      b[i % sizeof(b)] = (a << 4) | c;
-      if (i % sizeof(b) == sizeof(b) - 1 || i == rb - 1) fwrite(b, 1, i % sizeof(b) + 1, out);
-    }
+    memset(b, 0, sizeof(b));
+    for (int x = 0; x < wc; ++x) b[x / per] |= s_pvMap[px[x]] << (8 - s_pvBpp - (x % per) * s_pvBpp);
+    fwrite(b, 1, imin(rb, (int)sizeof(b)), out);
+    for (int k = sizeof(b); k < rb; ++k) fputc(0, out);
   }
 }
 // room for the cache? On the board's flash a nearly full disk gets very slow (it seemed to lock up), so keep
@@ -128,7 +131,8 @@ static std::string pvRoom(int w, int h)
   if (c.compare(0, strlen(FLASH_MOUNT), FLASH_MOUNT) != 0) return "";
   int64_t t = 0, u = 0;
   if (!FileBrowser::getFSInfo(DriveType::SPIFFS, 0, &t, &u)) return "";
-  int64_t need = 4 + 16 + (int64_t)((w + 1) / 2) * h + 48 * 1024, have = t - u;
+  int bpp = gColors <= 2 ? 1 : gColors <= 4 ? 2 : 4;
+  int64_t need = PV_HEAD + (int64_t)pvRowBytes(w, bpp) * h + 48 * 1024, have = t - u;
   if (have >= need) return "";
   char b[200];
   snprintf(b, sizeof(b), "Not enough room on the board's storage to show this (needs %d KB free, has %d KB). Delete some files, or use an SD card. Save as PNG still works.",
@@ -316,32 +320,49 @@ public:
     }
     int dw = imin(w, PV_W), dh = imin(h, PV_H);
     int x0 = cr.X1 + (PV_W - dw) / 2, y0 = cr.Y1 + (PV_H - dh) / 2;
-    FILE * f = fopen(pvCache().c_str(), "rb");
-    if (!f) return;
-    const int RS = 4;                                // rows per strip (w <= 616: ~2.5 KB)
-    uint8_t pal[16];
-    fseek(f, 4, SEEK_SET);
-    if (fread(pal, 1, 16, f) != 16) { fclose(f); return; }
-    int rb = (w + 1) / 2, db = (dw + 1) / 2;          // packed: 2 pixels a byte
+    // from memory when the picture fits there (fast, no flicker), else straight from the cache file
+    FILE * f = mem ? nullptr : fopen(pvCache().c_str(), "rb");
+    if (!mem && !f) return;
+    uint8_t pal[16]; uint16_t hd[3];
+    if (mem) { memcpy(hd, mem, 6); memcpy(pal, mem + 6, 16); }
+    else if (fread(hd, 2, 3, f) != 3 || fread(pal, 1, 16, f) != 16) { fclose(f); return; }
+    int bpp = hd[2] == 1 || hd[2] == 2 ? hd[2] : 4, per = 8 / bpp, mask = (1 << bpp) - 1;
+    int rb = pvRowBytes(w, bpp), db = pvRowBytes(dw, bpp);
+    const int RS = 8;                                // rows per strip
     uint8_t * strip = (uint8_t *)malloc((size_t)dw * RS + db);
-    if (!strip) { fclose(f); return; }
+    if (!strip) { if (f) fclose(f); return; }
     uint8_t * pk = strip + (size_t)dw * RS;
     int ya = imax(0, clip.Y1 - y0), yb = imin(dh - 1, clip.Y2 - y0);
     for (int y = ya; y <= yb; y += RS) {
       int n = imin(RS, yb - y + 1);
       for (int i = 0; i < n; ++i) {
         uint8_t * o = strip + i * dw;
-        fseek(f, 20 + (long)(y + i) * rb, SEEK_SET);
-        if (fread(pk, 1, db, f) != (size_t)db) { memset(o, 0xFF, dw); continue; }
-        for (int x = 0; x < dw; ++x) o[x] = pal[(x & 1) ? (pk[x >> 1] & 15) : (pk[x >> 1] >> 4)];
+        const uint8_t * src = pk;
+        if (mem) src = mem + PV_HEAD + (size_t)(y + i) * rb;
+        else { fseek(f, PV_HEAD + (long)(y + i) * rb, SEEK_SET); if (fread(pk, 1, db, f) != (size_t)db) { memset(o, 0xFF, dw); continue; } }
+        for (int x = 0; x < dw; ++x) o[x] = pal[(src[x / per] >> (8 - bpp - (x % per) * bpp)) & mask];
       }
       Bitmap bm(dw, n, strip, PixelFormat::RGBA2222);
       cv->drawBitmap(x0, y0 + y, &bm);
       cv->waitCompletion();
     }
     free(strip);
+    if (f) fclose(f);
+  }
+  // keep the cache in memory when it's small (a black and white 480 x 320 picture is 19 KB) and there's room
+  uint8_t * mem = nullptr;
+  void dropMem() { free(mem); mem = nullptr; }
+  void loadMem() {
+    dropMem();
+    long sz = fileSize(pvCache().c_str());
+    if (sz <= 0 || sz > 40 * 1024 || ramFree() < (size_t)sz + 40 * 1024) return;
+    FILE * f = fopen(pvCache().c_str(), "rb");
+    if (!f) return;
+    mem = (uint8_t *)malloc(sz);
+    if (mem && fread(mem, 1, sz, f) != (size_t)sz) dropMem();
     fclose(f);
   }
+  ~PictureView() { dropMem(); }
 };
 
 std::string bmpToPNG(const char * src, const char * dst);   // shot.cpp
@@ -376,6 +397,7 @@ public:
   void load(const std::string & p) {
     info->setText("Opening..."); info->repaint();
     int w = 0, h = 0, sw = 0, sh = 0;
+    view->dropMem();                                 // (its memory helps the decoding)
     std::string err = pvDecode(p, w, h, sw, sh);
     path = p;                                        // (even when it can't be shown: Save as PNG still works on it)
     if (!err.empty()) {
@@ -386,6 +408,7 @@ public:
       return;
     }
     view->w = w; view->h = h;
+    view->loadMem();
     view->repaint();
     char b[120];
     snprintf(b, sizeof(b), "%.50s   %d x %d%s", baseName(p).c_str(), sw, sh, (w < sw) ? "  (shrunk to fit)" : "");
@@ -403,6 +426,8 @@ public:
     if (fileSize(dst.c_str()) >= 0 &&
         gApp->messageBox("Save as PNG", (baseName(dst) + " is already there. Replace it?").c_str(), "Replace", "Cancel", nullptr, uiMessageBoxIcon::Question) != uiMessageBoxResult::Button1) return;
     info->setText("Saving as PNG..."); info->repaint();
+    view->dropMem(); view->w = view->h = 0; view->repaint();
+    remove(pvCache().c_str());                       // the picture cache's room on the flash goes to the PNG
     std::string err = bmpToPNG(path.c_str(), dst.c_str());
     if (!err.empty()) { info->setText(err.c_str()); info->repaint(); return; }
     long a = fileSize(path.c_str()), b = fileSize(dst.c_str());
