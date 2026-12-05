@@ -535,7 +535,7 @@ public:
     char v[24]; snprintf(v, sizeof(v), "v %.2f", vol);
     screenMedia(v);
     screenMedia((isMidiFile(p.c_str()) ? "m " : "a ") + fileServerMediaPath(p));
-    now->setText(("Playing: " + baseName(p)).c_str()); now->repaint();
+    now->setText(("Playing: " + toLatin1(baseName(p).c_str())).c_str()); now->repaint();
     playBtn->setText("Pause"); playBtn->repaint();
   }
   void playPause() {

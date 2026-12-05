@@ -88,16 +88,19 @@ Every line is written for this chip, and none of it is a desktop library squeeze
 
 ## What it looks like
 
-*Real screenshots of version 2.5.2 running on a NodeMCU-32S (HTML5 edition, 4 colours), taken from the browser page.*
+*Real screenshots of version 3.2.2 running on a NodeMCU-32S (HTML5 edition, 4 colours), taken from the browser page.*
 
 | | |
 |---|---|
-| ![Desktop](docs/screens/01-desktop.png) | **Desktop** – apps on the left; on the right the time, weather with a 4-day graph (the mouse is over it, showing Sat 11pm 41°, with "freezing →" marking 32°), world times with their temperatures, an affirmation, six headlines and a day/night map. The bottom bar shows the version, board ID, Wi-Fi, RAM and the **Optimize** button. |
-| ![Games](docs/screens/02-games.png) | **Games** – nine games. Every window has **–** (minimize to the bottom bar) next to **X**. |
-| ![Sammy the Snake](docs/screens/03-sammy-paused.png) | **Sammy the Snake** – New game, **Pause / Resume**, and one **Play music / Pause music** button. |
-| ![Clock](docs/screens/04-clock.png) | **Clock** – watch face, world time, alarm with presets, stopwatch. Sammy is minimized on the bottom bar. |
-| ![Music](docs/screens/05-music.png) | **Music** – MP3 and MIDI tabs, volume bar, shuffle. Plays through the browser. |
-| ![Settings](docs/screens/06-settings.png) | **Settings** – Wi-Fi with **Run TidyOS Hotspot**, Bluetooth (VGA edition), browser helper, clock, colours, file sharing and updates. |
+| ![Desktop](docs/screens/desktop.png) | **Desktop** – apps on the left; on the right the time with music buttons, weather with a 4-day graph, **World Time** with temperatures, the **Daily affirmation**, scrolling **NEWS** and **STOCKS** lines (tap the tag to reverse them), and **System Info** with uptime, CPU and RAM / Flash bar graphs. The taskbar: the TidyOS logo (click it for About), version, board, Wi-Fi, free RAM, Optimize, minimized windows, the CPU graph and the clock. |
+| ![About TidyOS](docs/screens/about.png) | **About TidyOS** – click the logo: real multitasking, half a megabyte, VGA and HTML5, the mesh, a 1984 Macintosh compared, grid-down use. The full text is in [docs/ABOUT.md](docs/ABOUT.md). |
+| ![Files](docs/screens/files.png) | **Files** – Docs, Music and Pictures folders on the board's own flash, file sizes, Move to, Select several, **BMP to PNG**, and Wi-Fi sharing. |
+| ![Games](docs/screens/games.png) | **Games** – ten games. Every window has **–** (minimize to the bottom bar) next to **X**. |
+| ![Deep Drill](docs/screens/deep-drill.png) | **Deep Drill** – dig for ore, sell it, upgrade the rig; **Save game / Load game**, and MP3 / MIDI music while you play. |
+| ![Music](docs/screens/music.png) | **Music** – MP3 and MIDI tabs, volume, shuffle; plays through the browser and moves on by itself. |
+| ![Doodle](docs/screens/doodle.png) | **Doodle** – a little MacPaint: pencil, brush, eraser, spray, lines, boxes, ovals, paint fill and text, with undo. Saves small **PNG** pictures. |
+| ![Settings](docs/screens/settings.png) | **Settings** – Wi-Fi with **Run TidyOS Hotspot**, Bluetooth (VGA edition), browser helper, clock, colours, file sharing and updates. |
+| ![Switches](docs/screens/switches.png) | **Switches** – turn things off to free memory: SD card, mesh, blue light, the OLED, News and the CPU graph. |
 
 ### Drawn previews of the other apps
 
