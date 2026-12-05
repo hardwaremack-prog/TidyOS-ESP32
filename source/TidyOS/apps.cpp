@@ -3153,6 +3153,154 @@ public:
 };
 AppFrame * TaskManagerApp::inst = nullptr;
 
+
+// ====================================================================== About TidyOS (click the logo on the bar)
+// Text kept in flash (costs no RAM); a small view word-wraps and scrolls it. "#" starts a heading line.
+static const char ABOUT_TEXT[] =
+"#A real computer on a $5 chip\n"
+"TidyOS turns one ESP32 board - smaller than a stick of gum - into a full desktop computer: windows, a mouse, "
+"a word processor, a spreadsheet, bills, a to-do list, pictures, music, a web browser, a password safe, "
+"messages, games and more. Any phone, tablet or PC on the Wi-Fi becomes its screen, keyboard and mouse.\n"
+"#Real multitasking\n"
+"This is not one program pretending. TidyOS runs on FreeRTOS, a real-time operating system with preemptive "
+"multitasking: the scheduler switches tasks a thousand times a second across BOTH processor cores. Music plays, "
+"the screen streams to your browser, Wi-Fi keeps working, the little OLED updates and your apps all run at once, "
+"and no app can hog the machine. The CPU graph by the clock shows the two cores at work.\n"
+"#Half a megabyte\n"
+"The whole system lives in about 520 KB of memory - half a megabyte, the same as a 1984 Macintosh 512K. Of that, "
+"only about 245 KB is left for the system and every open app together, after Wi-Fi and the screen take their share. "
+"Every buffer, picture and window is squeezed to fit: pictures are cached 4 bits a pixel, documents stream from storage "
+"instead of sitting in memory, and the Optimize button hands memory back the moment it's not needed.\n"
+"#About 23,000 lines of code\n"
+"Around 23,000 lines of C++ make up the system and its apps, plus about 3,000 more of built-in data (a spelling "
+"dictionary, a world map, field guides). Its own PNG picture compressor and reader, MIDI player, spreadsheet engine, "
+"Excel and Word readers, encryption (AES-256 and PBKDF2 in Latch), a web server, a screen streamer and a sunlit-earth "
+"map are all written to run in a few kilobytes each.\n"
+"#Made possible by 2026 tech\n"
+"Modern hardware does the heavy lifting: a dual-core 240 MHz chip with Wi-Fi and Bluetooth built in, costing less than "
+"a sandwich. Modern software does the rest: the web browser is the display, so no screen or keyboard has to be wired up. "
+"And it was built with AI - Claude helped write, test and tune the code piece by piece, hunting down crashes, memory "
+"leaks and wasted bytes, to make a stable machine out of very little. This is experimental code, pushed hard.\n"
+"#Compared with a 1984 Macintosh 512K\n"
+"Macintosh 512K: Motorola 68000 at 7.8 MHz, one task at a time, 512 KB of memory, 400 KB floppy disk, "
+"512 x 342 black-and-white screen, no networking built in, a 60 watt power supply, 16.5 lb (7.5 kg), and $3,195 "
+"(about $9,800 today).\n"
+"ESP32 running TidyOS: two cores at 240 MHz - very roughly 500 times the processing power - preemptive multitasking, "
+"520 KB of memory, 4 MB of flash plus an SD card of many gigabytes, a 640 x 480 colour desktop, Wi-Fi and Bluetooth, "
+"about half a watt, a few grams, and about $5.\n"
+"Around a hundred times less power than the Mac, for far more computer.\n"
+"#Built for when the grid goes down\n"
+"Half a watt means it runs for days on a phone power bank: a common 10,000 mAh bank (about 37 watt-hours) keeps it "
+"going roughly three days non-stop. A small 5-10 watt solar panel runs it all day and refills the bank. It needs no "
+"internet: it makes its own Wi-Fi hotspot, so any phone or tablet nearby becomes its screen. Write and print "
+"documents, keep lists, bills and passwords, read field guides, check the time around the world, play music and "
+"games, and pass messages over the mesh - on less power than a night light.\n"
+"#This board\n";
+
+class AboutView : public uiControl {
+public:
+  int top = 0;               // first line shown
+  int total = 0;             // lines in all (worked out when drawn)
+  std::string live;          // the live facts about this board, added at the end
+  AboutView(uiWindow * p, Point pos, Size sz) : uiControl(p, pos, sz, true, 0) {
+    windowStyle().borderSize = 1; windowStyle().borderColor = T.shadow;
+    windowStyle().activeBorderColor = T.shadow; windowStyle().focusedBorderColor = T.shadow;
+    windowProps().focusable = true;
+  }
+  int rowsShown() { return clientRect(uiOrigin::Window).height() / 16; }
+  void scroll(int by) { int t = imax(0, imin(imax(0, total - rowsShown()), top + by)); if (t != top) { top = t; repaint(); } }
+  // walks the text line by line (wrapped to the width); calls out(y-line, heading?, text)
+  template <typename F> int layout(Canvas * cv, int width, F out) {
+    std::string all = std::string(ABOUT_TEXT) + live;
+    int line = 0;
+    size_t p = 0;
+    while (p < all.size()) {
+      size_t e = all.find('\n', p); if (e == std::string::npos) e = all.size();
+      std::string para = all.substr(p, e - p);
+      p = e + 1;
+      bool head = !para.empty() && para[0] == '#';
+      if (head) { para = para.substr(1); if (line) { out(line, false, ""); ++line; } }
+      const fabgl::FontInfo * f = head ? &FONT_std_16 : &FONT_std_14;
+      while (!para.empty()) {
+        size_t cut = para.size();
+        while (cv->textExtent(f, para.substr(0, cut).c_str()) > width) {
+          size_t sp = para.rfind(' ', cut - 1);
+          if (sp == std::string::npos || sp == 0) { cut = imax(1, (int)cut - 1); continue; }
+          cut = sp;
+        }
+        out(line, head, para.substr(0, cut));
+        ++line;
+        para = cut < para.size() ? para.substr(para[cut] == ' ' ? cut + 1 : cut) : "";
+      }
+    }
+    return line;
+  }
+  void processEvent(uiEvent * e) override {
+    uiControl::processEvent(e);
+    if (e->id == UIEVT_MOUSEWHEEL) { scroll(-e->params.mouse.status.wheelDelta * 3); return; }
+    if (e->id == UIEVT_KEYDOWN) {
+      int vk = e->params.key.VK;
+      if (vk == VK_DOWN) scroll(1); else if (vk == VK_UP) scroll(-1);
+      else if (vk == VK_PAGEDOWN || vk == VK_SPACE) scroll(rowsShown() - 1); else if (vk == VK_PAGEUP) scroll(-(rowsShown() - 1));
+      return;
+    }
+    if (e->id != UIEVT_PAINT) return;
+    Rect cr = clientRect(uiOrigin::Window);
+    beginPaint(e, cr);
+    auto cv = canvas();
+    cv->setBrushColor(T.win);
+    cv->fillRectangle(cr);
+    int rows = rowsShown();
+    total = layout(cv, cr.width() - 20, [&](int line, bool head, const std::string & t) {
+      if (line < top || line >= top + rows || t.empty()) return;
+      int y = cr.Y1 + 2 + (line - top) * 16;
+      cv->setBrushColor(T.win);
+      cv->setPenColor(head ? T.accent : T.text);
+      cv->drawText(head ? &FONT_std_16 : &FONT_std_14, cr.X1 + 10, y, t.c_str());
+    });
+  }
+};
+
+class AboutApp : public AppFrame {
+public:
+  static AppFrame * inst;
+  AboutView * view;
+  uiLabel * pos;
+  AboutApp() : AppFrame("About TidyOS", Point(40, 20), Size(560, 420), &inst) {
+    view = new AboutView(this, Point(cx, cy), Size(536, 336));
+    int by = cy + 344;
+    button("Scroll up", cx, by, 110)->onClick = [this]() { view->scroll(-(view->rowsShown() - 1)); };
+    button("Scroll down", cx + 116, by, 110)->onClick = [this]() { view->scroll(view->rowsShown() - 1); };
+    button("Close", cx + 536 - 80, by, 80)->onClick = [this]() { uiEvent ev(this, UIEVT_CLOSE); gApp->postEvent(&ev); };
+    refresh();
+    startTimer(5000);
+    onTimer = [this](uiTimerHandle) { refresh(); view->repaint(); };
+  }
+  void refresh() {
+    char b[600];
+    unsigned long up = (unsigned long)(esp_timer_get_time() / 1000000ULL);
+    int64_t t = 0, u = 0; char fl[48] = "";
+    if (gFlashMounted && FileBrowser::getFSInfo(DriveType::SPIFFS, 0, &t, &u)) snprintf(fl, sizeof(fl), ", %u KB of its own storage free", (unsigned)((t - u) / 1024));
+    snprintf(b, sizeof(b),
+      "TidyOS " TIDYOS_VERSION ", board %s. Chip: %s revision %d, %d cores at %u MHz. Flash chip: %u MB%s. "
+      "Memory: %u KB free of %u KB right now, %u KB the lowest it's been. Running %uh %um without a restart. "
+      "Screen: %d colours. %s\n",
+      boardId().c_str(), ESP.getChipModel(), (int)ESP.getChipRevision(), (int)ESP.getChipCores(), (unsigned)getCpuFrequencyMhz(),
+      (unsigned)(ESP.getFlashChipSize() >> 20), fl,
+      (unsigned)(ramFree() / 1024), (unsigned)(heap_caps_get_total_size(MALLOC_CAP_8BIT) / 1024),
+      (unsigned)(heap_caps_get_minimum_free_size(MALLOC_CAP_8BIT) / 1024), (unsigned)(up / 3600), (unsigned)(up / 60 % 60),
+      gColors, WiFi.status() == WL_CONNECTED ? ("On Wi-Fi at " + WiFi.localIP().toString() + ", signal " + String(WiFi.RSSI()) + " dBm.").c_str() : "Not on home Wi-Fi.");
+    view->live = b;
+  }
+};
+AppFrame * AboutApp::inst = nullptr;
+
+void openAbout()
+{
+  if (!AboutApp::inst) new AboutApp();
+  AboutApp::inst->open();
+}
+
 void openSystem()
 {
   if (!TaskManagerApp::inst) new TaskManagerApp();

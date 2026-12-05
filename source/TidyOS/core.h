@@ -105,6 +105,7 @@ void openBrowser(const char * url = nullptr);
 void openFiles();
 void openSettings();
 void openSystem();
+void openAbout();               // clicking the TidyOS logo on the bar
 void openMessages();
 void openGames();
 RGB888 themePal(int i);          // the screen palette (index 0 = black, 1 = white ...)
