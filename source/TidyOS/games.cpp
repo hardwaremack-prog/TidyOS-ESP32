@@ -1231,6 +1231,23 @@ public:
     info->labelStyle().textAlign = uiHAlign::Left;
     gApp->resizeWindow(info, Size(imax(60, w - 24 - (infoX - x)), 18));
     gApp->reshapeWindow(this, Rect((SCREEN_W - w) / 2, imax(0, (SCREEN_H - 22 - h) / 2), (SCREEN_W - w) / 2 + w - 1, imax(0, (SCREEN_H - 22 - h) / 2) + h - 1));
+    if (i == 6) {                                   // Deep Drill: Save game / Load game, on the line under the buttons
+      auto db = (DrillBoard *)board;
+      int bx = o.X + w - 2 * o.X - 6 - 2 * 92 - 4, by = y - 20 - 2;
+      gApp->resizeWindow(info, Size(imax(60, bx - infoX - 8), 18));
+      auto sv = S(new uiButton(this, "Save game", Point(bx, by), Size(92, 20)));
+      auto ld = S(new uiButton(this, "Load game", Point(bx + 96, by), Size(92, 20)));
+      sv->setFocusIndex(-1); ld->setFocusIndex(-1);
+      sv->onClick = [this, db]() {
+        info->setText(db->saveGame() ? "Game saved - Load game picks up from here." : "Couldn't save (storage full?)"); info->repaint();
+        gApp->setFocusedWindow(board);
+      };
+      ld->onClick = [this, db]() {
+        info->setText(!DrillBoard::haveSave() ? "No saved game yet - press Save game first." : db->loadGame() ? "Saved game loaded." : "The saved game couldn't be read."); info->repaint();
+        gApp->setFocusedWindow(board);
+      };
+      if (DrillBoard::haveSave()) { info->setText("You have a saved game - press Load game to carry on."); }
+    }
     board->onScore = [this](int, const char * m) {
       if (m && *m) { info->setText(m); info->repaint(); }
       else if (idx == 0) {

@@ -31,6 +31,7 @@ void inputWebMouse(int x, int y, int wheel, uint8_t buttons);
 void deskWeatherFromPage(const char * t);
 void storeFromPage(const char * t);
 void deskNewsFromPage(const char * t);
+void deskStocksFromPage(const char * t);
 void deskTempsFromPage(const char * t);
 void deskCityTempsFromPage(const char * t);
 void deskDropStart(int x, int y);
@@ -103,7 +104,7 @@ function connect(){
  kicked=false;show('Connecting to TidyOS...');
  ws=new WebSocket('ws://'+location.host+'/ws');ws.binaryType='arraybuffer';
  var w0=ws;setTimeout(function(){if(w0.readyState==0)w0.close();},3000);   // a board that's restarting can leave this hanging: give up and try again
- ws.onopen=function(){lastRx=Date.now();show('');st.textContent='Connected';c.focus();var t=Math.floor(Date.now()/1000);send([6,t&255,t>>8&255,t>>16&255,t>>>24]);wxAt=0;setTimeout(weather,1500);ctAt=0;setTimeout(cityTemps,2500);nwAt=0;setTimeout(news,3000);};
+ ws.onopen=function(){lastRx=Date.now();show('');st.textContent='Connected';c.focus();var t=Math.floor(Date.now()/1000);send([6,t&255,t>>8&255,t>>16&255,t>>>24]);wxAt=0;setTimeout(weather,1500);ctAt=0;setTimeout(cityTemps,2500);nwAt=0;setTimeout(news,3000);skAt=0;setTimeout(stocks,4500);};
  ws.onmessage=function(e){var d=new Uint8Array(e.data);rx+=d.length;lastRx=Date.now();
   if(d[0]==1){bpp=d[1];for(var i=0;i<d[2];i++)pal[i]=0xff000000|d[5+i*3]<<16|d[4+i*3]<<8|d[3+i*3];}
   else if(d[0]==2){var y=d[1]|d[2]<<8,n=d[3],o=4,rb=bpp==1?80:bpp==2?160:240;
@@ -270,6 +271,16 @@ function news(){if(!ws||ws.readyState!=1||Date.now()-nwAt<30*60000)return;nwAt=D
    if(j.status!='ok'||!j.items||!j.items.length)throw 0;var t=j.items.slice(0,6).map(function(x){return plain(x.title||'').slice(0,120);});
    send([14].concat(Array.from(new TextEncoder().encode(t.join('\n')))));}).catch(next);})();}
 setInterval(news,60000);
+var skAt=0,SK=['ANT','NVDA','AMD','AAPL','MSFT','GOOGL','AMZN','META','TSLA','^GSPC','^DJI'],SKN={'^GSPC':'S&P 500','^DJI':'Dow'};
+function skLine(s,p,pc){var ch=pc?(p-pc)/pc*100:0;return (SKN[s]||s)+' '+(p>=1000?p.toFixed(0):p.toFixed(2))+' '+(ch>=0?'+':'')+ch.toFixed(2)+'%';}
+function skGet(u){var px=[function(x){return x;},function(x){return 'https://api.allorigins.win/raw?url='+encodeURIComponent(x);},function(x){return 'https://api.codetabs.com/v1/proxy/?quest='+encodeURIComponent(x);}],i=0;
+ return (function next(){if(i>=px.length)return Promise.reject(0);var f=px[i++];return fetch(f(u)).then(function(r){if(!r.ok)throw 0;return r.json();}).catch(next);})();}
+function stocks(){if(!ws||ws.readyState!=1||Date.now()-skAt<5*60000)return;skAt=Date.now();
+ Promise.all(SK.map(function(s){return skGet('https://query1.finance.yahoo.com/v8/finance/chart/'+encodeURIComponent(s)+'?range=1d&interval=1d').then(function(j){
+   var m=j.chart.result[0].meta,p=m.regularMarketPrice,pc=m.chartPreviousClose||m.previousClose;if(typeof p!='number')throw 0;return skLine(s,p,pc);}).catch(function(){return '';});}))
+ .then(function(a){a=a.filter(function(x){return x;});if(!a.length){skAt=Date.now()-4*60000;return;}
+   send([26].concat(Array.from(new TextEncoder().encode(a.join('\n')))));});}
+setInterval(stocks,60000);
 var dropQ=[];
 function note(t,ms){var e=document.getElementById('dn');if(!e){e=document.createElement('div');e.id='dn';e.style.cssText='position:fixed;bottom:18px;right:18px;z-index:22;background:#222;color:#fff;font:15px sans-serif;padding:10px 14px;border-radius:8px;box-shadow:0 4px 16px #0008';document.body.appendChild(e);}
  e.textContent=t;e.style.display='block';clearTimeout(e.t);if(ms)e.t=setTimeout(function(){e.style.display='none';},ms);}
@@ -323,7 +334,7 @@ function media(t){var k=t.charAt(0),v=t.substr(2),iv=document.getElementById('iv
  if(k=='m'){midiPlay(mUrl(v),gVol);return;}
  if(k=='o'){var t=v.split('\t');openBanner(mUrl(t[0]),t[1]||'');return;}
  if(k=='g'){store(v);return;}
- if(k=='w'){wxAt=0;weather();nwAt=0;news();return;}
+ if(k=='w'){wxAt=0;weather();nwAt=0;news();skAt=0;stocks();return;}
  if(k=='u'){if(v=='go')setTimeout(dropNext,300);else if(v.indexOf('cloud\t')==0){var a=v.split('\t');cloudNext(a[1],a[2]);}
   else if(v=='nourl'){dropQ=[];note('Set the Git-Store relay address first.',6000);}
   else{dropQ=[];note('Dropped files need an SD card in TidyOS (turn it on in Switches).',6000);}return;}
@@ -615,7 +626,8 @@ static bool pollInput(WiFiClient & c)
       case 17: { p[keep < sizeof(p) ? keep : sizeof(p) - 1] = 0; deskTempsFromPage((const char *)p + 1); break; } // temperatures, last 4 days
       case 14: { p[keep < sizeof(p) ? keep : sizeof(p) - 1] = 0; deskNewsFromPage((const char *)p + 1); break; } // news headlines
       case 19: if (keep >= 2) updateRelayProgress(p[1]); break;
-      case 25: gMusicNextReq = true; break;                    // Next from the phone's or computer's media controls
+      case 25: gMusicNextReq = true; break;
+      case 26: { p[keep < sizeof(p) ? keep : sizeof(p) - 1] = 0; deskStocksFromPage((const char *)p + 1); break; } // stock prices
       case 5: inputWebReleaseAll(); break;
       case 6: if (keep >= 5) netSetClockFrom(p[1] | (p[2] << 8) | (p[3] << 16) | ((uint32_t)p[4] << 24)); break;
       case 8: if (keep >= 6) { s_mState = p[1] == 255 ? -1 : p[1]; s_mPos = p[2] | (p[3] << 8); s_mDur = p[4] | (p[5] << 8); } break;
