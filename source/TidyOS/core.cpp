@@ -157,6 +157,28 @@ std::string flashFolder(const char * name)
   return p;
 }
 
+// the board's own storage keeps names to 31 characters, folder included ("/Music/song.mid"). A longer name
+// is shortened (keeping its .mid / .png ending) so a move or save works instead of failing.
+std::string fitFlashName(const std::string & path)
+{
+  if (!isFlashPath(path)) return path;
+  const size_t LIM = 31;
+  std::string rel = path.substr(strlen(FLASH_MOUNT));          // "/Music/Play-That-Funky-Music.mid"
+  if (rel.size() <= LIM) return path;
+  size_t sl = rel.find_last_of('/');
+  std::string dir = rel.substr(0, sl + 1), base = rel.substr(sl + 1), ext;
+  size_t dot = base.find_last_of('.');
+  if (dot != std::string::npos && base.size() - dot <= 6) { ext = base.substr(dot); base = base.substr(0, dot); }
+  if (dir.size() + ext.size() + 1 > LIM) return path;           // can't help it
+  base = base.substr(0, LIM - dir.size() - ext.size());
+  return std::string(FLASH_MOUNT) + dir + base + ext;
+}
+static void makeFlashFolders()
+{
+  if (!gFlashMounted) return;
+  for (const char * n : { "Docs", "Music", "Pictures" }) flashFolder(n);
+}
+
 std::string documentsDir()
 {
   if (gSDMounted) return SD_MOUNT "/Documents";
@@ -1261,6 +1283,7 @@ void sdTurnOff()
     Serial.println("[TidyOS] SD card turned off");
   }
   if (!gFlashMounted) gFlashMounted = FileBrowser::mountSPIFFS(true, FLASH_MOUNT, 2);
+  makeFlashFolders();
 }
 
 #ifdef TIDYOS_HTML5
@@ -1806,6 +1829,7 @@ void setup()
   splash(gSDMounted ? "SD card found" : gSet.sdOn ? "No SD card - preparing internal storage..." : "Preparing internal storage...", 30);
 
   if (!gSDMounted) gFlashMounted = FileBrowser::mountSPIFFS(true, FLASH_MOUNT, 2);
+  makeFlashFolders();
   memLog("display + storage");
   checkUpdateNote();
   makeDirs();

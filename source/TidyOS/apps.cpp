@@ -1726,10 +1726,12 @@ public:
     std::string to = askFile(title.c_str(), "Move here", names[0].c_str(), fl->dir);
     if (to.empty()) return;
     std::string destDir = to.substr(0, to.rfind('/'));
-    int moved = 0, failed = 0;
+    int moved = 0, failed = 0, shortened = 0;
     for (size_t k = 0; k < names.size(); ++k) {
       std::string from = joinPath(fl->dir.c_str(), names[k].c_str());
       std::string dest = names.size() == 1 ? to : joinPath(destDir.c_str(), names[k].c_str());
+      std::string fit = fitFlashName(dest);        // the board's storage allows 31 characters, folder included
+      if (fit != dest) { dest = fit; ++shortened; }
       if (dest == from) continue;
       if (fileSize(dest.c_str()) >= 0) {
         std::string q = names[k] + " is already there. Replace it?";
@@ -1741,8 +1743,10 @@ public:
     selName.clear();
     fl->marked.clear();
     fl->setDir(fl->dir);
-    char b[110];
-    snprintf(b, sizeof(b), "Moved %d file%s to %.50s%s", moved, moved == 1 ? "" : "s", destDir.c_str(), failed ? " - some couldn't be moved (room?)" : "");
+    char b[140];
+    snprintf(b, sizeof(b), "Moved %d file%s to %.50s%s%s", moved, moved == 1 ? "" : "s", destDir.c_str(),
+             shortened ? " (long names shortened)" : "",
+             failed ? (gFlashMounted && destDir.compare(0, strlen(FLASH_MOUNT), FLASH_MOUNT) == 0 ? " - some didn't fit: the flash is full" : " - some couldn't be moved") : "");
     info->setText(b); info->repaint();
   }
 
