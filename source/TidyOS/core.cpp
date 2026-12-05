@@ -350,6 +350,7 @@ static void cpuSample()                         // once a second
   s_cpuHist[CPU_HIST - 1] = (uint8_t)imax(0, imin(100, (int)(sum / 2 + 0.5f)));
 }
 
+static Rect s_logoBox;            // the TidyOS logo on the bar: About
 static Rect s_optBtn;             // the Optimize button after it
 static std::string s_optMsg;      // what Optimize did (shown for a few seconds)
 static uint32_t s_optUntil = 0;
@@ -726,6 +727,7 @@ public:
       case UIEVT_MOUSEBUTTONDOWN:
         if (event->params.mouse.changedButton == 1) {
           int mx = event->params.mouse.status.X, my = event->params.mouse.status.Y;
+          if (my >= SCREEN_H - BAR_H && s_logoBox.X2 > 0 && mx >= s_logoBox.X1 && mx <= s_logoBox.X2) { openAbout(); break; }   // the logo: About TidyOS
           if (my >= SCREEN_H - BAR_H && s_cpuBox.X2 > 0 && mx >= s_cpuBox.X1 && mx <= s_cpuBox.X2) { openSystem(); break; }   // CPU box: Task Manager
           if (my >= SCREEN_H - BAR_H && mx >= s_optBtn.X1 && mx <= s_optBtn.X2 && s_optBtn.X2 > 0) {
             optimizeRam();
@@ -812,9 +814,11 @@ public:
               repaint(Rect(0, SCREEN_H - BAR_H, SCREEN_W - 1, SCREEN_H - 1));
             }
             if (!appIsOpen(ICONS[i].label) && (int)(ramFree() / 1024) < need + 10) {
-              char m[100];
-              snprintf(m, sizeof(m), "%s needs ~%d KB, %u KB free. Close an app, or pick Black & white at start-up.",
-                       ICONS[i].label, need, (unsigned)(ramFree() / 1024));
+              // (the app itself, plus 10 KB kept spare so the browser connection doesn't drop)
+              char m[200];
+              snprintf(m, sizeof(m), "%s needs about %d KB of free memory, and %u KB is free. Close an app%s.",
+                       ICONS[i].label, need + 10, (unsigned)(ramFree() / 1024),
+                       gColors > 2 ? ", or pick Black & white at start-up (frees about 38 KB)" : "");
               gApp->messageBox("Not enough memory", m, "OK", nullptr, nullptr, uiMessageBoxIcon::Warning);
             } else
               ICONS[i].open();
@@ -1087,6 +1091,7 @@ private:
         cv->drawLine(x0, y0 + 2, x0, y1 - 2); cv->drawLine(x1, y0 + 2, x1, y1 - 2);
         cv->setPixel(x0 + 1, y0 + 1); cv->setPixel(x1 - 1, y0 + 1); cv->setPixel(x0 + 1, y1 - 1); cv->setPixel(x1 - 1, y1 - 1);
         cv->drawText(fT, tx, ty(fT), "TidyOS");
+        s_logoBox = Rect(x0, y0, x1, y1);
         x = x1 + 8;
       }
       std::string vid = std::string("v" TIDYOS_VERSION "  ") + boardId().substr(7);     // version and this board's number

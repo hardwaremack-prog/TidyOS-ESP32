@@ -90,7 +90,8 @@ static bool s_gaveUp = false;
 static const char * reasonText(int r)
 {
   switch (r) {
-    case 2: case 15: case 202: case 204: return "Wrong password?";
+    case 15: case 204: return "Wrong password?";
+    case 2: case 202: return "Router was slow to answer - retrying";
     case 201: return "Not found (2.4 GHz only)";
     case 200: return "Signal lost - too far?";
     case 203: return "Router refused it";
