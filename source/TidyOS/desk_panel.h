@@ -37,6 +37,10 @@ void deskWeatherFromPage(const char * t)
 static char s_news[6][120];
 static int s_newsCount = 0;
 static volatile int s_newsVer = 0;          // changes whenever the headlines do
+// stock prices, also from the page (Anthropic, Nvidia and friends): "ANT 97.17 +1.20%"
+static char s_stk[12][120];
+static int s_stkCount = 0;
+static volatile int s_stkVer = 0;
 
 // temperatures every 3 hours over the last 4 days, for the little graph
 static int8_t s_temps[40];
@@ -351,12 +355,10 @@ struct Ticker {
   std::vector<uint8_t> w;                     // each letter's width (worked out once per set of items)
   std::vector<uint8_t> head;                  // which item each letter belongs to (the dots under the tag)
   int built = -1, idx = 0, px = 0;            // the version the loop was built from; the letter at the left edge
+  Ticker(const char * f, const char * b, const char * p, char (*it)[120], int * n, volatile int * v)
+    : fwd(f), back(b), pref(p), items(it), count(n), ver(v) {}
   const char * tag() const { return rev ? back : fwd; }
 };
-// stock prices from the page (Anthropic, Nvidia and friends): "ANT 97.17 +1.2%"
-static char s_stk[12][120];
-static int s_stkCount = 0;
-static volatile int s_stkVer = 0;
 void deskStocksFromPage(const char * t)
 {
   s_stkCount = 0;
@@ -369,8 +371,8 @@ void deskStocksFromPage(const char * t)
   s_stkVer++;
   s_wxVer++;
 }
-static Ticker s_newsT = { "< NEWS", "NEWS >", "newsrev", s_news, &s_newsCount, &s_newsVer };
-static Ticker s_stkT  = { "< STOCKS", "STOCKS >", "stockrev", s_stk, &s_stkCount, &s_stkVer };
+static Ticker s_newsT("< NEWS", "NEWS >", "newsrev", s_news, &s_newsCount, &s_newsVer);
+static Ticker s_stkT("< STOCKS", "STOCKS >", "stockrev", s_stk, &s_stkCount, &s_stkVer);
 static int tickTextX(Canvas * cv, Ticker & t) { return t.rect.X1 + 9 + cv->textExtent(&FONT_std_12, "< STOCKS") + 12; }
 static void tickBuild(Canvas * cv, Ticker & t)
 {
