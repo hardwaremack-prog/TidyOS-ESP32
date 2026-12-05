@@ -812,9 +812,11 @@ public:
               repaint(Rect(0, SCREEN_H - BAR_H, SCREEN_W - 1, SCREEN_H - 1));
             }
             if (!appIsOpen(ICONS[i].label) && (int)(ramFree() / 1024) < need + 10) {
-              char m[100];
-              snprintf(m, sizeof(m), "%s needs ~%d KB, %u KB free. Close an app, or pick Black & white at start-up.",
-                       ICONS[i].label, need, (unsigned)(ramFree() / 1024));
+              // (the app itself, plus 10 KB kept spare so the browser connection doesn't drop)
+              char m[200];
+              snprintf(m, sizeof(m), "%s needs about %d KB of free memory, and %u KB is free. Close an app%s.",
+                       ICONS[i].label, need + 10, (unsigned)(ramFree() / 1024),
+                       gColors > 2 ? ", or pick Black & white at start-up (frees about 38 KB)" : "");
               gApp->messageBox("Not enough memory", m, "OK", nullptr, nullptr, uiMessageBoxIcon::Warning);
             } else
               ICONS[i].open();
