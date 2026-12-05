@@ -540,7 +540,6 @@ static void drawDeskStats(Canvas * cv, int x, int y, int xr, int yMax)
   // 4 (if there's room): the SD card, when the flash bar took the slot above
   if (flT > 0 && sdT > 0) { sz(sdT - sdU, a, sizeof(a)); char c2[24]; snprintf(c2, sizeof(c2), "%s free", a); gauge(x, half - 6, "SD", sdU, sdT, c2); }
 }
-}
 #endif
 
 static void drawDeskPanel(Canvas * cv)
