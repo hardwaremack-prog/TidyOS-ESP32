@@ -736,7 +736,7 @@ $('install-label').onclick = async () => {
       files.push({ data: bin, address: p.offset });
     }
     // fast first; if the USB link garbles at that speed ("Invalid head of packet"), again more slowly
-    const SPEEDS = [460800, 115200];
+    const SPEEDS = [115200];          // the board's own speed: the NodeMCU's USB chip garbles faster ones
     for (let k = 0; ; k++) {
       try {
         c = await connect(port, SPEEDS[k]);
