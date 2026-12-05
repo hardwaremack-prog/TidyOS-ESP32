@@ -1921,7 +1921,10 @@ void applyStyle(uiObject * o)
     f->frameStyle().activeButtonColor              = T.accentText;
     f->frameStyle().mouseOverBackgroundButtonColor = T.win;
     f->frameStyle().mouseOverButtonColor           = T.text;
-    f->windowStyle().borderColor                   = T.face;
+    RGB888 edge = T.shadow == T.face ? T.text : T.shadow;
+    f->windowStyle().borderColor                   = edge;       // a thin grey outline: windows stand out from the
+    f->windowStyle().activeBorderColor             = edge;       // desktop and from each other (the blue title bar
+    f->windowStyle().focusedBorderColor            = edge;       // used to melt into the blue desktop)
     f->windowStyle().borderSize                    = 2;
   }
   if (t.uiScrollableControl) {
