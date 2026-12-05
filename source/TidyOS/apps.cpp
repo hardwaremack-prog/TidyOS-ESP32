@@ -175,7 +175,25 @@ public:
           char b[80];
           if (multi && !isDir) snprintf(b, sizeof(b), "%s %s", mk ? "[x]" : "[  ]", nm);
           else snprintf(b, sizeof(b), isDir ? "[%s]" : "%s", nm);
-          cv->drawText(&FONT_std_14, cr.X1 + 6, y + 2, b);
+          // the size, on the right (files only)
+          int nameRight = cr.X2 - 6;
+          if (!isDir) {
+            long sz = fileSize(joinPath(dir.c_str(), nm).c_str());
+            if (sz >= 0) {
+              char z[16];
+              if (sz < 1024) snprintf(z, sizeof(z), "%ld B", sz);
+              else if (sz < 1024L * 1024) snprintf(z, sizeof(z), "%ld KB", (sz + 1023) / 1024);
+              else snprintf(z, sizeof(z), "%.1f MB", sz / 1048576.0);
+              int zw = cv->textExtent(&FONT_std_12, z);
+              cv->setPenColor(s ? T.accentText : (T.shadow == T.win ? T.text : T.shadow));
+              cv->drawText(&FONT_std_12, cr.X2 - 6 - zw, y + 3, z);
+              cv->setPenColor(s ? T.accentText : T.text);
+              nameRight = cr.X2 - 6 - zw - 10;
+            }
+          }
+          std::string nmT = b;                              // a long name stops short of the size
+          while (nmT.size() > 4 && cr.X1 + 6 + cv->textExtent(&FONT_std_14, nmT.c_str()) > nameRight) { nmT.resize(nmT.size() - 4); nmT += "..."; }
+          cv->drawText(&FONT_std_14, cr.X1 + 6, y + 2, nmT.c_str());
           ++row;
         };
         if (hasUp()) { if (skip > 0) --skip; else drawRow("..", true); ++idx; }
