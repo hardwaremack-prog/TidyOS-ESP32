@@ -6,6 +6,8 @@
 // picture never needs a copy in RAM. Undo keeps the changed rows in a file too.
 // (included from apps.cpp)
 
+#include "png_read.h"
+
 static const int DW = 480, DH = 320;            // picture size in pixels
 static const int DROW = DW / 8;                 // 60 bytes per row (already a multiple of 4, as BMP needs)
 static const int BMP_HDR = 62;
@@ -526,15 +528,22 @@ public:
 
   bool save() {
     if (path.empty()) return saveAs();
+    if (!strcasecmp(fileExt(path.c_str()), "png")) {           // PNG: a few KB instead of 19 KB
+      std::string e = bmpToPNG(doodleWork().c_str(), path.c_str());
+      if (!e.empty()) { gApp->messageBox("Doodle", ("Could not save the picture: " + e).c_str(), "OK", nullptr, nullptr, uiMessageBoxIcon::Error); return false; }
+      markSaved(true);
+      return true;
+    }
     if (!copyTo(path)) { gApp->messageBox("Doodle", "Could not save the picture.", "OK", nullptr, nullptr, uiMessageBoxIcon::Error); return false; }
     markSaved(true);
     return true;
   }
 
   bool saveAs() {
-    std::string p = askFile("Save picture (.bmp)", "Save", path.empty() ? "doodle.bmp" : baseName(path).c_str(), path.empty() ? documentsDir() : dirOf(path));
+    std::string p = askFile("Save picture (.png, or .bmp)", "Save", path.empty() ? "doodle.png" : baseName(path).c_str(), path.empty() ? documentsDir() : dirOf(path));
     if (p.empty()) return false;
-    if (strcasecmp(fileExt(p.c_str()), "bmp") != 0) p += ".bmp";
+    if (strcasecmp(fileExt(p.c_str()), "bmp") != 0 && strcasecmp(fileExt(p.c_str()), "png") != 0) p += ".png";
+    p = fitFlashName(p);
     path = p;
     setTitle(("Doodle - " + baseName(p)).c_str());
     return save();
@@ -542,16 +551,41 @@ public:
 
   void openPic() {
     if (!askSave()) return;
-    std::string p = askFile("Open picture (.bmp)", "Open", "", path.empty() ? documentsDir() : dirOf(path));
+    std::string p = askFile("Open picture (.png or .bmp)", "Open", "", path.empty() ? documentsDir() : dirOf(path));
     if (!p.empty()) loadPic(p);
+  }
+  // a .png: dark pixels become ink (cropped or padded to 480 x 320)
+  void loadPNG(const std::string & p) {
+    std::string err;
+    cvs->wholeChange([&]() {
+      if (!doodleBlank(doodleWork())) { err = "Couldn't make room for it."; return; }
+      FILE * f = fopen(p.c_str(), "rb");
+      FILE * o = f ? fopen(doodleWork().c_str(), "r+b") : nullptr;
+      if (!f || !o) { if (f) fclose(f); err = "Couldn't open it."; return; }
+      int W = 0;
+      uint8_t row[DROW];
+      err = pngr::read(f, [&](int w, int) { W = w; return true; }, [&](int y, const uint8_t * rgb) {
+        if (y >= DH) return;
+        memset(row, 0, DROW);
+        for (int x = 0; x < W && x < DW; ++x) { const uint8_t * q = rgb + x * 3; if (q[0] * 3 + q[1] * 6 + q[2] < 128 * 10) row[x >> 3] |= 0x80 >> (x & 7); }
+        fseek(o, dRowOff(y), SEEK_SET);
+        fwrite(row, 1, DROW, o);
+      });
+      fclose(o); fclose(f);
+    });
+    if (!err.empty()) { gApp->messageBox("Doodle", err.c_str(), "OK", nullptr, nullptr, uiMessageBoxIcon::Warning); return; }
+    path = p;
+    setTitle(("Doodle - " + baseName(p)).c_str());
+    markSaved(true);
   }
   // opens 1-bit .bmp pictures (any size: cropped or padded to 480 x 320)
   void loadPic(const std::string & p) {
+    if (!strcasecmp(fileExt(p.c_str()), "png")) { loadPNG(p); return; }
     FILE * f = fopen(p.c_str(), "rb");
     uint8_t h[BMP_HDR];
     if (!f || fread(h, 1, BMP_HDR, f) != BMP_HDR || h[0] != 'B' || h[1] != 'M' || h[28] != 1) {
       if (f) fclose(f);
-      gApp->messageBox("Doodle", "Doodle opens black and white .bmp files.", "OK", nullptr, nullptr, uiMessageBoxIcon::Warning);
+      gApp->messageBox("Doodle", "Doodle opens .png pictures and black and white .bmp files.", "OK", nullptr, nullptr, uiMessageBoxIcon::Warning);
       return;
     }
     uint32_t data = get32(h + 10), hsz = get32(h + 14);

@@ -482,9 +482,13 @@ static void drawDeskStats(Canvas * cv, int x, int y, int xr, int yMax)
   char ut[24];
   if (d) snprintf(ut, sizeof(ut), "%ud %uh", d, h); else if (h) snprintf(ut, sizeof(ut), "%uh %um", h, m); else snprintf(ut, sizeof(ut), "%um", m);
   cv->setPenColor(T.accent); cv->drawText(f, x, y, "System Info:");
-  int tx = x + cv->textExtent(f, "System Info:") + 6;
-  snprintf(v, sizeof(v), "up %s  %u MHz  %s", ut, (unsigned)getCpuFrequencyMhz(), screenViewer() ? "browser on" : "no browser");
-  if (tx + cv->textExtent(f, v) > xr) snprintf(v, sizeof(v), "up %s  %u MHz", ut, (unsigned)getCpuFrequencyMhz());
+  y += LH;
+  if (y + LH > yMax) return;
+  // UpTime: 2m   CPU 240 MHz   browser on
+  cv->setPenColor(T.accent); cv->drawText(f, x, y, "UpTime:");
+  int tx = x + cv->textExtent(f, "UpTime:") + 6;
+  snprintf(v, sizeof(v), "%s   CPU %u MHz   %s", ut, (unsigned)getCpuFrequencyMhz(), screenViewer() ? "browser on" : "no browser");
+  if (tx + cv->textExtent(f, v) > xr) snprintf(v, sizeof(v), "%s   CPU %u MHz", ut, (unsigned)getCpuFrequencyMhz());
   cv->setPenColor(T.text); cv->drawText(f, tx, y, v);
   y += LH;
   // a key, a little bar (how full) and what's free
