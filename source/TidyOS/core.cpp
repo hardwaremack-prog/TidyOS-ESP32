@@ -1261,6 +1261,7 @@ static void startDisplay()
   s_dc = dc;
   themeSetup(dc, got);
   Serial.printf("[TidyOS] display 640x480, %d colours, free heap %u\n", got, (unsigned)ramFree());
+  if (want >= 8 && got < 8) Serial.printf("[TidyOS] 8 colours didn't fit: they need %u KB of screen memory plus room to spare - using 4\n", (unsigned)(640 * 480 * 3 / 8 / 1024));
 }
 
 const char * gSDWiring = "none";
@@ -1636,7 +1637,7 @@ static void bootStatus(Canvas & cv, const char * msg)
 static void bootScreenRow(Canvas & cv)
 {
   int c = gSet.colors == 0 ? 4 : gSet.colors;
-  bootRow(cv, 3, "Screen", c == 8 ? "8 colours: ~38 KB less free memory" : c == 2 ? "Black & white: ~37 KB more free memory" : "4 colours (restarts TidyOS to change)",
+  bootRow(cv, 3, "Screen", c == 8 && gColors < 8 ? "8 colours asked for, but only 4 fit in memory" : c == 8 ? "8 colours: ~38 KB less free memory" : c == 2 ? "Black & white: ~37 KB more free memory" : "4 colours (restarts TidyOS to change)",
           c != 4, c == 8 ? "8 col" : c == 2 ? "B&W" : "4 col");
 }
 
