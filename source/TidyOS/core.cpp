@@ -180,6 +180,29 @@ static void makeFlashFolders()
   for (const char * n : { "Docs", "Music", "Pictures" }) flashFolder(n);
 }
 
+// file names are UTF-8 ("é" is two bytes); TidyOS's fonts have the Latin-1 letters, one byte each. Anything
+// outside Latin-1 shows as "?".
+std::string toLatin1(const char * s)
+{
+  std::string o;
+  const uint8_t * p = (const uint8_t *)s;
+  while (*p) {
+    uint8_t c = *p;
+    if (c < 0x80) { o += (char)c; ++p; continue; }
+    int n = c >= 0xF0 ? 3 : c >= 0xE0 ? 2 : c >= 0xC0 ? 1 : 0;
+    uint32_t cp = n == 1 ? (c & 0x1F) : n == 2 ? (c & 0x0F) : (c & 0x07);
+    bool ok = n > 0;
+    for (int i = 1; i <= n && ok; ++i) { if ((p[i] & 0xC0) != 0x80) ok = false; else cp = (cp << 6) | (p[i] & 0x3F); }
+    if (!ok) { o += (char)c; ++p; continue; }         // not UTF-8 after all (already Latin-1): keep it
+    o += cp < 0x100 ? (char)cp : cp == 0x2018 || cp == 0x2019 ? '\'' : cp == 0x201C || cp == 0x201D ? '"' : cp == 0x2013 || cp == 0x2014 ? '-' : '?';
+    p += n + 1;
+  }
+  // names copied through a program that encoded them twice ("FÃ¼r" for "Für"): undo the second layer too
+  for (size_t i = 0; i + 1 < o.size(); ++i)
+    if (((uint8_t)o[i] == 0xC2 || (uint8_t)o[i] == 0xC3) && ((uint8_t)o[i + 1] & 0xC0) == 0x80) return toLatin1(o.c_str());
+  return o;
+}
+
 std::string documentsDir()
 {
   if (gSDMounted) return SD_MOUNT "/Documents";
