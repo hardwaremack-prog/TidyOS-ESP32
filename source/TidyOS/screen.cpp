@@ -271,15 +271,13 @@ function news(){if(!ws||ws.readyState!=1||Date.now()-nwAt<30*60000)return;nwAt=D
    if(j.status!='ok'||!j.items||!j.items.length)throw 0;var t=j.items.slice(0,6).map(function(x){return plain(x.title||'').slice(0,120);});
    send([14].concat(Array.from(new TextEncoder().encode(t.join('\n')))));}).catch(next);})();}
 setInterval(news,60000);
-var skAt=0,SK=['ANT','NVDA','AMD','AAPL','MSFT','GOOGL','AMZN','META','TSLA','^GSPC','^DJI'],SKN={'^GSPC':'S&P 500','^DJI':'Dow'};
-function skLine(s,p,pc){var ch=pc?(p-pc)/pc*100:0;return (SKN[s]||s)+' '+(p>=1000?p.toFixed(0):p.toFixed(2))+' '+(ch>=0?'+':'')+ch.toFixed(2)+'%';}
-function skGet(u){var px=[function(x){return x;},function(x){return 'https://api.allorigins.win/raw?url='+encodeURIComponent(x);},function(x){return 'https://api.codetabs.com/v1/proxy/?quest='+encodeURIComponent(x);}],i=0;
- return (function next(){if(i>=px.length)return Promise.reject(0);var f=px[i++];return fetch(f(u)).then(function(r){if(!r.ok)throw 0;return r.json();}).catch(next);})();}
+var skAt=0;
 function stocks(){if(!ws||ws.readyState!=1||Date.now()-skAt<5*60000)return;skAt=Date.now();
- Promise.all(SK.map(function(s){return skGet('https://query1.finance.yahoo.com/v8/finance/chart/'+encodeURIComponent(s)+'?range=1d&interval=1d').then(function(j){
-   var m=j.chart.result[0].meta,p=m.regularMarketPrice,pc=m.chartPreviousClose||m.previousClose;if(typeof p!='number')throw 0;return skLine(s,p,pc);}).catch(function(){return '';});}))
- .then(function(a){a=a.filter(function(x){return x;});if(!a.length){skAt=Date.now()-4*60000;return;}
-   send([26].concat(Array.from(new TextEncoder().encode(a.join('\n')))));});}
+ fetch('https://quote.cnbc.com/quote-html-webservice/restQuote/symbolType/symbol?symbols=ANT%7CNVDA%7CAMD%7CAAPL%7CMSFT%7CGOOGL%7CAMZN%7CMETA%7CTSLA%7C.SPX%7C.DJI&requestMethod=itv&noform=1&partnerId=2&fund=1&exthrs=1&output=json')
+ .then(function(r){return r.json();}).then(function(j){var q=j.FormattedQuoteResult.FormattedQuote,a=[];
+   q.forEach(function(x){if(!x.last)return;var n={'.SPX':'S&P 500','.DJI':'Dow'}[x.symbol]||x.symbol;a.push(plain(n+' '+x.last+' '+(x.change_pct||'')));});
+   if(!a.length)throw 0;send([26].concat(Array.from(new TextEncoder().encode(a.join('\n')))));})
+ .catch(function(){skAt=Date.now()-4*60000;});}
 setInterval(stocks,60000);
 var dropQ=[];
 function note(t,ms){var e=document.getElementById('dn');if(!e){e=document.createElement('div');e.id='dn';e.style.cssText='position:fixed;bottom:18px;right:18px;z-index:22;background:#222;color:#fff;font:15px sans-serif;padding:10px 14px;border-radius:8px;box-shadow:0 4px 16px #0008';document.body.appendChild(e);}

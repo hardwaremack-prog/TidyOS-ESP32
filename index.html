@@ -4,7 +4,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TidyOS for ESP32 - Web Flasher</title>
-<script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
 <style>
   :root { --accent:#0055aa; --teal:#00aaaa; }
   * { box-sizing:border-box; }
@@ -15,6 +14,9 @@
   main { max-width:860px; margin:24px auto; padding:0 16px; }
   .card { background:#fff; border:2px solid #000; box-shadow:6px 6px 0 #000; padding:22px; margin-bottom:24px; }
   .card h2 { margin-top:0; color:var(--accent); }
+  #install-label { font-size:1.15rem; padding:14px 28px; background:var(--accent); color:#fff; border:2px solid #000; box-shadow:4px 4px 0 #000; cursor:pointer; }
+  #install-label:disabled { opacity:.6; cursor:wait; }
+  .ins-erase { margin-left:14px; white-space:nowrap; }
   esp-web-install-button button[slot=activate] { font-size:1.15rem; padding:14px 28px; background:var(--accent); color:#fff; border:2px solid #000; box-shadow:4px 4px 0 #000; cursor:pointer; }
   ol li { margin:6px 0; }
   table { border-collapse:collapse; width:100%; font-size:.95rem; }
@@ -78,7 +80,7 @@
 </head>
 <body class="vga">
 <header>
-  <img src="docs/logo.svg" alt="TidyOS logo" style="width:96px;height:96px;float:left;margin:0 16px 8px 0">
+  <img src="docs/logo.svg" alt="TidyOS logo" style="width:96px;height:96px;float:left;margin:0 16px 8px 0;border:0">
   <h1>TidyOS for ESP32</h1>
   <p>A tiny computer: 640×480 desktop on a VGA monitor or in your web browser, SD card, Wi-Fi, and Lite versions of the Tidy Suite.</p>
 </header>
@@ -94,16 +96,14 @@
     <p class="edition vga-only"><b>VGA edition:</b> the desktop shows on a VGA monitor wired to the board with resistors. Use a Bluetooth LE keyboard and mouse.</p>
     <p class="edition html5-only"><b>HTML5 edition:</b> no monitor or resistors needed. The desktop shows in a web browser on any phone, tablet or PC on your Wi-Fi, and that browser is the keyboard and mouse. Bluetooth is off to leave more memory for apps.</p>
     <p>Plug your NodeMCU ESP32 into this computer with USB, then click the button. Works in <b>Chrome or Edge</b> on a computer.</p>
-    <esp-web-install-button id="installer" manifest="manifest.json">
-      <button slot="activate" id="install-label">Install TidyOS (VGA)</button>
-      <span slot="unsupported">Your browser can't flash boards. Please use Chrome or Edge on a computer.</span>
-      <span slot="not-allowed">Please open this page over https.</span>
-    </esp-web-install-button>
-    <div class="edition"><b>Can't connect? No rush needed:</b> hold <b>BOOT</b>, tap <b>EN</b> (or RST) while still holding it, then let go of <b>BOOT</b>.
-      The board now waits in install mode until it's reset or unplugged, so take your time clicking <b>Install</b> and picking the port.
+    <p><span id="installer"><button id="install-label">Install TidyOS (VGA)</button></span>
+      <label class="ins-erase"><input type="checkbox" id="insErase"> Erase device first (fresh start)</label></p>
+    <div class="fb-status" id="insStatus" hidden><div class="fb-bar"><div id="insFill"></div></div><div id="insMsg"></div></div>
+    <div class="edition"><b>Won't connect by itself?</b> The installer waits up to <b>90 seconds</b> for the board: while it says <i>Waiting for the board</i>, press and <b>hold BOOT</b>
+      (tap <b>EN</b> / RST while still holding it if it doesn't start), and keep holding until it says <i>Connected</i>.
       <br><span class="note">Need this every time? A 10 µF capacitor from <b>EN</b> to <b>GND</b> usually fixes the board's automatic install mode for good (+ side to EN).</span></div>
     <p class="note"><b>From 1.8 on you can also update inside TidyOS:</b> Settings → Check for updates (needs the SD card).</p>
-    <p class="note"><b>Updating?</b> When the installer asks, leave <b>Erase device</b> unticked: your Wi-Fi and settings stay. Tick it for a fresh start, or when switching between VGA and HTML5.</p>
+    <p class="note"><b>Updating?</b> Leave <b>Erase device first</b> unticked: your Wi-Fi, settings and files stay. Tick it for a fresh start, or when switching between VGA and HTML5.</p>
   </div>
 
   <div class="card html5-only" id="files">
@@ -660,11 +660,26 @@ const pickPort = async () => { consoleStop(); if (window.fmRelease) await window
 async function connect(port) {
   await consoleStop();                         // (finishes closing it, if it was open)
   const { ESPLoader, Transport } = await import(ESPTOOL);
-  const transport = new Transport(port, true);
   const terminal = { clean() {}, writeLine() {}, write() {} };
-  const loader = new ESPLoader({ transport, baudrate: 921600, romBaudrate: 115200, terminal });
-  show('Connecting to the board…', 0);
-  const chip = await loader.main();
+  // Patient: keeps trying for 90 seconds, so there's time to press and hold BOOT on boards that don't
+  // go into install mode by themselves.
+  const t0 = Date.now(), WAIT = 90000;
+  let transport, loader, chip, tries = 0;
+  for (;;) {
+    transport = new Transport(port, true);
+    loader = new ESPLoader({ transport, baudrate: 921600, romBaudrate: 115200, terminal });
+    show(tries ? `Waiting for the board… press and hold BOOT now (tap EN while holding it if nothing happens). ${Math.max(0, Math.ceil((WAIT - (Date.now() - t0)) / 1000))} s left`
+               : 'Connecting to the board…', 0);
+    try { chip = await loader.main(); break; }
+    catch (e) {
+      try { await transport.disconnect(); } catch {}
+      if (/No port|NotFound|busy|in use|Failed to open/i.test(String(e && e.message || e))) throw e;
+      if (Date.now() - t0 > WAIT) { const x = new Error("The board didn't answer in 90 seconds. Hold BOOT, tap EN, let go of BOOT, then click Install again"); x.plain = true; throw x; }
+      tries++;
+      await new Promise(r => setTimeout(r, 400));
+    }
+  }
+  show('Connected - you can let go of BOOT.', 0);
   const bytes = (await loader.getFlashSize()) * 1024;
   if (!bytes) throw new Error("Couldn't read the board's flash size.");
   return { loader, transport, chip, bytes };
@@ -700,6 +715,44 @@ function friendly(e) {
   if (/open|busy|in use/i.test(m)) return 'The port is busy. Close any other page or app using the board (another tab, Arduino, a serial monitor) and try again.';
   return m + '. Unplug the board, plug it back in, and try again. If it keeps failing, hold BOOT, tap EN, then let go of BOOT, and try again.';
 }
+
+// ---- Install: our own installer (instead of the stock one), so it can wait for the BOOT button
+$('install-label').onclick = async () => {
+  at = 'ins'; let c, port;
+  if (!('serial' in navigator)) { show('Open this page in Chrome or Edge on a computer to install.'); return; }
+  try { port = await pickPort(); } catch (e) { show(friendly(e)); return; }
+  const btn = $('install-label'); btn.disabled = true; busy(true);
+  try {
+    const man = $('installer').getAttribute('manifest') || 'manifest.json';
+    show('Getting TidyOS…', 0);
+    const m = await (await fetch(man, { cache: 'no-store' })).json();
+    const parts = m.builds[0].parts, files = [];
+    for (const p of parts) {
+      const r = await fetch(p.path, { cache: 'no-store' });
+      if (!r.ok) throw new Error("Couldn't download " + p.path);
+      const d = new Uint8Array(await r.arrayBuffer());
+      let bin = '';
+      for (let i = 0; i < d.length; i += 0x8000) bin += String.fromCharCode.apply(null, d.subarray(i, i + 0x8000));
+      files.push({ data: bin, address: p.offset });
+    }
+    c = await connect(port);
+    if (!/ESP32/.test(String(c.chip)) || /S2|S3|C3|C6|H2/.test(String(c.chip))) { const x = new Error(`This is an ${c.chip}: TidyOS here is for the original ESP32 (NodeMCU-32S)`); x.plain = true; throw x; }
+    const erase = $('insErase').checked, t0 = Date.now();
+    if (erase) show('Erasing the board (about 15 seconds)…', 0);
+    const total = files.reduce((a, f) => a + f.data.length, 0), before = [0];
+    for (let i = 1; i < files.length; i++) before[i] = before[i - 1] + files[i - 1].data.length;
+    await c.loader.writeFlash({
+      fileArray: files, flashSize: 'keep', flashMode: 'keep', flashFreq: 'keep', eraseAll: erase, compress: true,
+      reportProgress: (i, w) => {
+        const done_ = before[i] + w, s = (Date.now() - t0) / 1000, left = done_ ? s * (total - done_) / done_ : 0;
+        show(`Installing TidyOS ${m.version}: ${Math.round(done_ / total * 100)}%` + (done_ > 65536 ? ` · about ${Math.ceil(left)} s left` : ''), done_ / total);
+      },
+    });
+    await done(c); c = null;
+    show(`TidyOS ${m.version} installed - the board is restarting.` + (erase ? ' It starts fresh: set up Wi-Fi again.' : ' Your Wi-Fi, settings and files are kept.'), 1);
+  } catch (e) { show(friendly(e)); }
+  finally { if (c) await done(c); busy(false); btn.disabled = false; }
+};
 
 $('fbBackup').onclick = async () => {
   at = 'fb'; let c, port;
