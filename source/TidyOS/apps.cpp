@@ -1594,6 +1594,7 @@ void openBrowser(const char * url)
 void openDoodleFile(const char * path);     // doodle_app.h
 void openPictures(const char * file);       // media_apps.h
 void openMusicFile(const char * file);
+std::string bmpToPNG(const char * src, const char * dst);   // shot.cpp
 static bool isMusicFileName(const char * n) { const char * e = fileExt(n); return !strcmp(e, "mp3") || !strcmp(e, "m4a") || !strcmp(e, "wav") || !strcmp(e, "ogg") || !strcmp(e, "mid") || !strcmp(e, "midi"); }
 
 class FilesApp : public AppFrame {
@@ -1631,8 +1632,9 @@ public:
     button("Move to...", bx, cy + 112, 122)->onClick = [this]() { moveSel(); };
     multiBtn = button("Select several", bx, cy + 140, 122);
     multiBtn->onClick = [this]() { setMulti(!fl->multi); };
-    button("New note",   bx, cy + 174, 122)->onClick = []() { openNeat(nullptr); };
-    button("New sheet",  bx, cy + 202, 122)->onClick = []() { openTidy(nullptr); };
+    button("New note",   bx, cy + 174, 60)->onClick = []() { openNeat(nullptr); };
+    button("New sheet",  bx + 62, cy + 174, 60)->onClick = []() { openTidy(nullptr); };
+    button("BMP to PNG", bx, cy + 202, 122)->onClick = [this]() { toPNG(); };
     shareBtn = button("", bx, cy + 236, 122, 40);
     shareBtn->onClick = [this]() { fileServerSet(!fileServerOn()); updateShare(); };
     button("Scroll up",  bx, cy + 290, 122)->onClick = [this]() { fl->scroll(-10); };
@@ -1714,6 +1716,43 @@ public:
     ok = ok && got == want;
     if (ok) remove(from.c_str()); else remove(to.c_str());
     return ok;
+  }
+
+  // BMP to PNG: the clicked .bmp, or every ticked one, saved as a much smaller .png beside it; the BMPs go
+  // once they've all been converted (asked once)
+  void toPNG() {
+    std::vector<std::string> names = fl->multi ? fl->marked : std::vector<std::string>();
+    if (names.empty() && !selName.empty() && !selDir) names.push_back(selName);
+    std::vector<std::string> bmps;
+    for (auto & n : names) { const char * e = fileExt(n.c_str()); if (!strcmp(e, "bmp")) bmps.push_back(n); }
+    if (bmps.empty()) { info->setText("Click a .bmp picture first (or tick several with Select several)."); info->repaint(); return; }
+    long before = 0, after = 0; int ok = 0; std::string err;
+    std::vector<std::string> done;
+    for (size_t k = 0; k < bmps.size(); ++k) {
+      char b[90]; snprintf(b, sizeof(b), "Converting %d of %d: %.40s", (int)k + 1, (int)bmps.size(), bmps[k].c_str());
+      info->setText(b); info->repaint();
+      std::string src = joinPath(fl->dir.c_str(), bmps[k].c_str());
+      std::string dst = fitFlashName(src.substr(0, src.size() - 4) + ".png");
+      std::string e = bmpToPNG(src.c_str(), dst.c_str());
+      if (!e.empty()) { err = bmps[k] + ": " + e; continue; }
+      long a = fileSize(src.c_str()), z = fileSize(dst.c_str());
+      if (z >= a) { remove(dst.c_str()); continue; }        // a photo that doesn't shrink: leave it as it was
+      before += a; after += z; ++ok; done.push_back(src);
+    }
+    char m[220];
+    if (!ok) {
+      snprintf(m, sizeof(m), "%s", err.empty() ? "Nothing converted - those pictures wouldn't get any smaller as PNG." : err.substr(0, 200).c_str());
+      info->setText(m); info->repaint(); fl->setDir(fl->dir); return;
+    }
+    snprintf(m, sizeof(m), "Made %d PNG%s: %ld KB instead of %ld KB. Delete the old BMP%s to free %ld KB?", ok, ok == 1 ? "" : "s",
+             (after + 1023) / 1024, (before + 1023) / 1024, ok == 1 ? "" : "s", (before - after) / 1024);
+    bool del = gApp->messageBox("BMP to PNG", m, "Delete BMPs", "Keep them", nullptr, uiMessageBoxIcon::Question) == uiMessageBoxResult::Button1;
+    if (del) for (auto & p : done) remove(p.c_str());
+    selName.clear(); fl->marked.clear();
+    fl->setDir(fl->dir);
+    snprintf(m, sizeof(m), "Converted %d to PNG (%ld KB, was %ld KB)%s%s", ok, (after + 1023) / 1024, (before + 1023) / 1024,
+             del ? " - BMPs deleted" : "", err.empty() ? "" : " - one couldn't be converted");
+    info->setText(m); info->repaint();
   }
 
   // Move to...: pick the folder (and, if you like, a new name) in the file picker. With several ticked, they all go
