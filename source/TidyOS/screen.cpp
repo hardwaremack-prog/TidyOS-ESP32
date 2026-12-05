@@ -172,7 +172,7 @@ function alarmBanner(on){var e=document.getElementById('alm');if(!e){e=document.
  e.style.display=on?'block':'none';document.title=on?'⏰ Alarm - TidyOS':'TidyOS';}
 function unlockSound(){if(!bA){try{bA=new Audio(beepWav());bA.volume=0;bA.play().then(function(){bA.pause();bA.volume=1;}).catch(function(){bA.volume=1;});}catch(e){}}}
 function mUrl(p){return location.protocol+'//'+location.hostname+':'+MP+p;}
-function auReport(){if(!au)return;var t=au.currentTime|0,u=isFinite(au.duration)?au.duration|0:0;send([8,au.ended?2:au.paused?0:1,t&255,t>>8&255,u&255,u>>8&255]);
+function auReport(){if(!au)return;var t=au.currentTime|0,u=isFinite(au.duration)?au.duration|0:0,end=au.ended||(u>0&&au.currentTime>=au.duration-0.3&&au.paused);send([8,end?2:au.paused?0:1,t&255,t>>8&255,u&255,u>>8&255]);
  if('mediaSession' in navigator)try{navigator.mediaSession.playbackState=au.paused?'paused':'playing';}catch(e){}}
 // the phone's lock screen / notification player and a computer's media keys: the song's name, and
 // play, pause, stop and next work there too (next goes to TidyOS, which picks the song)
@@ -339,7 +339,7 @@ function media(t){var k=t.charAt(0),v=t.substr(2),iv=document.getElementById('iv
   else if(v=='nourl'){dropQ=[];note('Set the Git-Store relay address first.',6000);}
   else{dropQ=[];note('Dropped files need an SD card in TidyOS (turn it on in Switches).',6000);}return;}
  if(k=='a'){midiStop();if(!au){au=new Audio();au.onended=auReport;setInterval(auReport,1000);
-   au.onerror=function(){if(au.tries++<4&&au.getAttribute('src'))setTimeout(function(){au.load();au.play().catch(function(){auBlocked=true;});},1500);};}
+   au.onerror=function(){if(!au.getAttribute('src'))return;if(au.tries++<4){var at=au.currentTime;setTimeout(function(){au.load();if(at>1)au.currentTime=at;au.play().catch(function(){auBlocked=true;});},1500);}else send([8,2,0,0,0,0]);};}
   au.tries=0;au.volume=gVol;au.src=mUrl(v);auMeta(v);au.play().catch(function(e){if(e&&e.name=='NotAllowedError')auBlocked=true;});}
  else if(k=='p'&&au)au.pause();else if(k=='r'&&au)au.play().catch(function(){auBlocked=true;});
  else if(k=='s'&&au){au.pause();au.removeAttribute('src');au.load();send([8,255,0,0,0,0]);}
