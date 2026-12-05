@@ -983,7 +983,7 @@ private:
     std::string notice = msgLastNotice();
     if (!notice.empty()) snprintf(b, sizeof(b), "%s", notice.substr(0, 40).c_str());
 #ifdef TIDYOS_HTML5
-    else snprintf(b, sizeof(b), "RAM %uK free", (unsigned)(ramFree() / 1024));   // (the desktop panel shows "of" the total)
+    else snprintf(b, sizeof(b), "RAM %uK", (unsigned)(ramFree() / 1024));   // (the desktop panel shows "of" the total)
 #else
     else snprintf(b, sizeof(b), "Keyboard: %s  Mouse: %s   RAM %uK", inputKeyboards() ? "on" : "--", inputMice() ? "on" : "--", (unsigned)(ramFree() / 1024));
 #endif
@@ -1921,7 +1921,10 @@ void applyStyle(uiObject * o)
     f->frameStyle().activeButtonColor              = T.accentText;
     f->frameStyle().mouseOverBackgroundButtonColor = T.win;
     f->frameStyle().mouseOverButtonColor           = T.text;
-    f->windowStyle().borderColor                   = T.face;
+    RGB888 edge = T.shadow == T.face ? T.text : T.shadow;
+    f->windowStyle().borderColor                   = edge;       // a thin grey outline: windows stand out from the
+    f->windowStyle().activeBorderColor             = edge;       // desktop and from each other (the blue title bar
+    f->windowStyle().focusedBorderColor            = edge;       // used to melt into the blue desktop)
     f->windowStyle().borderSize                    = 2;
   }
   if (t.uiScrollableControl) {
