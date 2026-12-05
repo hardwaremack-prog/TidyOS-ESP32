@@ -288,6 +288,8 @@ public:
   }
 };
 
+std::string bmpToPNG(const char * src, const char * dst);   // shot.cpp
+
 class PicturesApp : public AppFrame {
 public:
   static AppFrame * inst;
@@ -309,6 +311,7 @@ public:
       screenMedia("i " + fileServerMediaPath(path));
     });
 #endif
+    b("Save as PNG", 96, [this]() { savePNG(); });
     info = label("", x + 6, cy + 4, cx + 610 - x - 6, 16);
     info->labelStyle().textFont = &FONT_std_12;
     view = new PictureView(this, Point(cx, cy + 30));
@@ -326,6 +329,34 @@ public:
     snprintf(b, sizeof(b), "%.50s   %d x %d%s", baseName(p).c_str(), sw, sh, (w < sw) ? "  (shrunk to fit)" : "");
     info->setText(b); info->repaint();
     setTitle(("Pictures - " + baseName(p)).c_str());
+  }
+
+  // a .bmp saved again as a .png next to it: usually a fraction of the size (TidyOS pictures: about a tenth)
+  void savePNG() {
+    if (path.empty()) { info->setText("Open a .bmp picture first."); info->repaint(); return; }
+    std::string ext = path.size() > 4 ? path.substr(path.size() - 4) : "";
+    for (auto & c : ext) c = tolower(c);
+    if (ext != ".bmp") { info->setText(ext == ".png" ? "This one is already a PNG." : "Save as PNG works on .bmp pictures."); info->repaint(); return; }
+    std::string dst = fitFlashName(path.substr(0, path.size() - 4) + ".png");
+    if (fileSize(dst.c_str()) >= 0 &&
+        gApp->messageBox("Save as PNG", (baseName(dst) + " is already there. Replace it?").c_str(), "Replace", "Cancel", nullptr, uiMessageBoxIcon::Question) != uiMessageBoxResult::Button1) return;
+    info->setText("Saving as PNG..."); info->repaint();
+    std::string err = bmpToPNG(path.c_str(), dst.c_str());
+    if (!err.empty()) { info->setText(err.c_str()); info->repaint(); return; }
+    long a = fileSize(path.c_str()), b = fileSize(dst.c_str());
+    char m[200];
+    if (b >= a) {
+      snprintf(m, sizeof(m), "%s is %ld KB - no smaller than the BMP (%ld KB): photos don't shrink much. Keep both?", baseName(dst).c_str(), (b + 1023) / 1024, (a + 1023) / 1024);
+      if (gApp->messageBox("Save as PNG", m, "Keep both", "Remove PNG", nullptr, uiMessageBoxIcon::Info) != uiMessageBoxResult::Button1) { remove(dst.c_str()); info->setText("PNG removed - kept the BMP."); info->repaint(); return; }
+      load(dst);
+      return;
+    }
+    snprintf(m, sizeof(m), "Saved %s: %ld KB instead of %ld KB. Delete the old BMP to free the space?", baseName(dst).c_str(), (b + 1023) / 1024, (a + 1023) / 1024);
+    bool del = gApp->messageBox("Save as PNG", m, "Delete BMP", "Keep it", nullptr, uiMessageBoxIcon::Question) == uiMessageBoxResult::Button1;
+    if (del) remove(path.c_str());
+    load(dst);
+    snprintf(m, sizeof(m), "Saved as PNG: %ld KB (was %ld KB)%s", (b + 1023) / 1024, (a + 1023) / 1024, del ? ", BMP deleted" : "");
+    info->setText(m); info->repaint();
   }
 
   // previous / next picture in the same folder

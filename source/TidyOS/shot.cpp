@@ -147,3 +147,131 @@ bool screenSavePNG(const char * path, int x0, int y0, int w, int h)
   if (!ok) remove(path);
   return ok;
 }
+
+// ---- .bmp -> .png (Pictures' "Save as PNG"). Paletted BMPs (1/4/8-bit) stay paletted; 24/32-bit ones become a
+// palette PNG when they use 256 colours or fewer (Doodle pictures, screenshots), otherwise plain RGB.
+namespace png {
+struct RowOut {                      // one image, row by row: filter 0, runs and copies of the row above
+  Writer z; uint8_t * prev = nullptr, * cur = nullptr; int stride = 0, y = 0;
+  bool begin(FILE * f, int w, int h, int bd, int ct, const uint8_t * pal, int np) {
+    z.f = f;
+    int ch = ct == 2 ? 3 : 1;
+    stride = (w * bd * ch + 7) / 8 + 1;
+    prev = (uint8_t *)calloc(stride, 2); if (!prev) return false;
+    cur = prev + stride;
+    static const uint8_t SIG[8] = { 0x89, 'P', 'N', 'G', 13, 10, 26, 10 };
+    if (fwrite(SIG, 1, 8, f) != 8) z.ok = false;
+    uint8_t ih[13]; z.be32(ih, w); z.be32(ih + 4, h); ih[8] = bd; ih[9] = ct; ih[10] = ih[11] = ih[12] = 0;
+    z.chunk("IHDR", ih, 13);
+    if (ct == 3) z.chunk("PLTE", pal, np * 3);
+    z.byte(0x78); z.byte(0x01);
+    z.put(1, 1); z.put(1, 2);
+    return true;
+  }
+  void row() {                       // cur[1..] filled in by the caller
+    cur[0] = 0;
+    z.adler(cur, stride);
+    for (int i = 0; i < stride; ) {
+      int run = 0, up = 0;
+      if (i > 0) while (i + run < stride && run < 258 && cur[i + run] == cur[i + run - 1]) ++run;
+      if (y > 0 && stride <= 32768) while (i + up < stride && up < 258 && cur[i + up] == prev[i + up]) ++up;
+      if (up >= 3 && up >= run) { z.match(up, stride); i += up; }
+      else if (run >= 3) { z.match(run, 1); i += run; }
+      else z.lit(cur[i++]);
+    }
+    uint8_t * t = prev; prev = cur; cur = t;
+    memset(cur, 0, stride);
+    if ((++y & 15) == 0) vTaskDelay(1);
+  }
+  bool end() {
+    z.lit(256);
+    if (z.nb) z.put(0, 8 - z.nb);
+    uint8_t ad[4]; z.be32(ad, (z.a2 << 16) | z.a1);
+    for (int i = 0; i < 4; ++i) z.byte(ad[i]);
+    z.flush();
+    z.chunk("IEND", nullptr, 0);
+    free(prev < cur ? prev : cur); prev = cur = nullptr;
+    return z.ok;
+  }
+};
+}
+
+static uint32_t le32(const uint8_t * p) { return p[0] | (p[1] << 8) | (p[2] << 16) | ((uint32_t)p[3] << 24); }
+
+// "" when done, otherwise what went wrong
+std::string bmpToPNG(const char * src, const char * dst)
+{
+  FILE * f = fopen(src, "rb");
+  if (!f) return "Couldn't open the picture.";
+  uint8_t h[54];
+  if (fread(h, 1, 54, f) != 54 || h[0] != 'B' || h[1] != 'M') { fclose(f); return "That isn't a BMP picture."; }
+  uint32_t off = le32(h + 10), hs = le32(h + 14);
+  int w = (int32_t)le32(h + 18), hh = (int32_t)le32(h + 22), bpp = h[28] | (h[29] << 8), comp = le32(h + 30);
+  bool topDown = hh < 0; int H = topDown ? -hh : hh;
+  if (w <= 0 || H <= 0 || w > 4096 || H > 4096 || (comp != 0 && !(comp == 3 && bpp == 32)) || !(bpp == 1 || bpp == 4 || bpp == 8 || bpp == 24 || bpp == 32)) {
+    fclose(f); return "This kind of BMP can't be converted (compressed or unusual).";
+  }
+  int srcStride = ((w * bpp + 31) / 32) * 4;
+  uint8_t * line = (uint8_t *)malloc(srcStride);
+  uint8_t pal[768]; int np = 0;
+  if (!line) { fclose(f); return "Not enough memory."; }
+  auto readRow = [&](int y) -> bool {                 // y = 0 is the top
+    long at = off + (long)srcStride * (topDown ? y : H - 1 - y);
+    return fseek(f, at, SEEK_SET) == 0 && fread(line, 1, srcStride, f) == (size_t)srcStride;
+  };
+  auto rgbAt = [&](int x, uint8_t & r, uint8_t & g, uint8_t & b) { const uint8_t * p = line + x * (bpp / 8); b = p[0]; g = p[1]; r = p[2]; };
+  if (bpp <= 8) {                                     // the BMP's own palette
+    np = le32(h + 46); if (np <= 0 || np > (1 << bpp)) np = 1 << bpp;
+    uint8_t q[4];
+    fseek(f, 14 + hs, SEEK_SET);
+    for (int i = 0; i < np; ++i) { if (fread(q, 1, 4, f) != 4) { np = i; break; } pal[i * 3] = q[2]; pal[i * 3 + 1] = q[1]; pal[i * 3 + 2] = q[0]; }
+  } else {                                            // true colour: does it fit in 256 colours?
+    np = 0;
+    int last = -1;
+    for (int y = 0; y < H && np <= 256; ++y) {
+      if (!readRow(y)) { np = 257; break; }
+      for (int x = 0; x < w && np <= 256; ++x) {
+        uint8_t r, g, b; rgbAt(x, r, g, b);
+        if (last >= 0 && pal[last * 3] == r && pal[last * 3 + 1] == g && pal[last * 3 + 2] == b) continue;
+        int k = 0; while (k < np && !(pal[k * 3] == r && pal[k * 3 + 1] == g && pal[k * 3 + 2] == b)) ++k;
+        if (k == np) { if (np == 256) { np = 257; break; } pal[np * 3] = r; pal[np * 3 + 1] = g; pal[np * 3 + 2] = b; ++np; }
+        last = k;
+      }
+      if ((y & 31) == 31) vTaskDelay(1);
+    }
+  }
+  bool rgb = np > 256;
+  int bd = rgb ? 8 : np <= 2 ? 1 : np <= 4 ? 2 : np <= 16 ? 4 : 8;
+  FILE * o = fopen(dst, "wb");
+  if (!o) { free(line); fclose(f); return "Couldn't save there (storage full?)."; }
+  png::RowOut out;
+  bool ok = out.begin(o, w, H, bd, rgb ? 2 : 3, pal, rgb ? 0 : np);
+  int last = 0;
+  for (int y = 0; y < H && ok; ++y) {
+    if (!readRow(y)) { ok = false; break; }
+    uint8_t * c = out.cur + 1;
+    for (int x = 0; x < w; ++x) {
+      int v;
+      if (bpp <= 8) {
+        int bit = x * bpp; v = (line[bit >> 3] >> (8 - bpp - (bit & 7))) & ((1 << bpp) - 1);
+        if (v >= np) v = 0;
+      } else {
+        uint8_t r, g, b; rgbAt(x, r, g, b);
+        if (rgb) { c[x * 3] = r; c[x * 3 + 1] = g; c[x * 3 + 2] = b; continue; }
+        if (!(pal[last * 3] == r && pal[last * 3 + 1] == g && pal[last * 3 + 2] == b)) {
+          int k = 0; while (k < np && !(pal[k * 3] == r && pal[k * 3 + 1] == g && pal[k * 3 + 2] == b)) ++k;
+          last = k < np ? k : 0;
+        }
+        v = last;
+      }
+      int bit = x * bd;
+      c[bit >> 3] |= v << (8 - bd - (bit & 7));
+    }
+    out.row();
+  }
+  if (out.prev || out.cur) ok = out.end() && ok;
+  free(line); fclose(f);
+  if (fclose(o) != 0) ok = false;
+  if (!ok) { remove(dst); return "Couldn't finish saving it (storage full?)."; }
+  return "";
+}
