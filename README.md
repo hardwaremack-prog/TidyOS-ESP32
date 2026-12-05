@@ -14,7 +14,7 @@ A tiny general-purpose computer on a NodeMCU ESP32:
 - **Printing** to network printers (found automatically), through a Pi with CUPS, or Save as PDF
 - **Messages** with The Shelf: chat with every Shelf on your Wi-Fi, and join the Shelf boards' 2.4 GHz Coms mesh
 - **Wi-Fi file sharing** (like Shelf Lite): one switch turns on a web page for copying files to and from the SD card
-- **Games:** Sammy the Snake (with shuffled MIDI music), Minesweeper, Blocks, 2048, **Bricks** (Arkanoid-style), **Paradrop** (Airborne!-style), **Deep Drill**, **Missile Command** and **StuntCopter**. Arrow keys or WASD
+- **Games:** Sammy the Snake (with shuffled MIDI music), Minesweeper, Blocks, **Realm's Hold** (a little real-time strategy game: mine, build, train, hold off the Skarn raids), **Bricks** (Arkanoid-style), **Paradrop** (Airborne!-style), **Deep Drill**, **Missile Command** and **StuntCopter**. Arrow keys or WASD
 - **Games:** every game that moves has a **Pause** button next to New game. Sammy's one **Play music / Pause music** button plays your MIDI folder, shuffled
 - **HTML Games / HTML Programs:** put web games in **SD:/games** and web programs in **SD:/programs** (a .html file, or a folder with index.html); Play opens them in a new browser tab
 - **Windows minimize to the bottom bar:** the **–** button next to the X sends a window to the bottom bar (between RAM and the clock); click its button there to bring it back. Games pause while minimized
@@ -272,7 +272,7 @@ No Bluetooth yet? Typing in the Arduino Serial Monitor (115200 baud) also works 
 | **Rugged Lite** | The Rugged app's offline guide for when the grid is down. **If this happens:** 33 emergency cards (bleeding, CPR, CO, pipes freezing, tornado...). **Field guide:** 60 topics in 11 groups, with search. **How long can we last?:** water, food, firewood and fuel in days, flagging anything under a week. **Barter board:** have / need / trades made. All of it can be printed | `/SD/tidyos/rugged.txt` |
 | Browser | Text web browser with numbered links. Click a `[number]` or type it in the address box. Backspace = back | – |
 | Files | Browse the SD card. Open, new folder, rename, delete. **Wi-Fi sharing** button | – |
-| Games | Sammy the Snake (arrow keys), Minesweeper (click, right-click to flag), Blocks (falling blocks: arrows, Up turns, Space drops, P pauses), 2048 (arrow keys). Best scores are kept | – |
+| Games | Sammy the Snake (arrow keys), Minesweeper (click, right-click to flag), Blocks (falling blocks: arrows, Up turns, Space drops, P pauses), Realm's Hold (click a unit then where to go, drag to pick several). Best scores are kept | – |
 | Settings | Wi-Fi, Bluetooth, browser helper, clock, screen colours | saved in ESP32 flash |
 | Ping | Saved list of IP addresses or names. **Start** pings every one about once a second until **Stop**: up/down, last, average, min, max and loss for each, plus a running log like `ping -t`. A target counts as down after 2 misses in a row. List saved in `tidyos/ping.txt` | – |
 | Task Manager | Live CPU (per core) and RAM graphs, open apps (switch / end task), all FreeRTOS tasks with core, priority and stack left, network (signal, IP, router ping, traffic, Shelves, mesh, Bluetooth), storage (SD, flash, settings, RAM), power estimate, chip temperature, last reset reason. Open with Ctrl+Shift+Esc or Ctrl+Alt+Del | – |
