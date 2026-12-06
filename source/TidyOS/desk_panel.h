@@ -596,7 +596,7 @@ static void drawDeskPanel(Canvas * cv)
 #ifdef TIDYOS_HTML5
   {                                                          // MP3, volume - / +, next: evenly between the time and the drop box
     int left = x + clockW, right = r.X2 - 106;
-    const int D = 17, mw = 29, by = r.Y1 + 10;               // round buttons (MP3 a pill), 17 px: an odd size draws a round circle
+    const int D = 17, mw = 42, by = r.Y1 + 10;               // round buttons (Music a pill), 17 px: an odd size draws a round circle
     int g = imax(2, (right - left - (mw + 3 * D)) / 5);
     int bx = left + g + imax(0, (right - left - (mw + 3 * D) - 5 * g) / 2);
     s_mp3Btn   = Rect(bx, by, bx + mw - 1, by + D - 1);
@@ -619,7 +619,7 @@ static void drawDeskPanel(Canvas * cv)
       cv->drawText(&FONT_std_12, (q.X1 + q.X2 + 1) / 2 - cv->textExtent(&FONT_std_12, t) / 2, cy - 6, t);
     };
     if (s_mp3Btn.X1 > left) {                                // (room for them beside the time)
-      btn(s_mp3Btn, "MP3", on);
+      btn(s_mp3Btn, "Music", on);
       btn(s_volDnBtn, "-", false);
       btn(s_volUpBtn, "+", false);
       btn(s_nextBtn, "N", false);
