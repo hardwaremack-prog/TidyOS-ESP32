@@ -64,7 +64,7 @@ void settingsLoad()
   gSet.meshOn    = s_prefs.getBool("mesh", false);
   gSet.ledOn     = s_prefs.getBool("led", false);
   gSet.oledSleep = s_prefs.getBool("oledslp", true);
-  gSet.oledOn    = s_prefs.getBool("oledon", true);
+  gSet.oledOn    = true;                       // the OLED is always on after a restart (Switches can turn it off till the next one)
   gSet.newsOn    = s_prefs.getBool("newson", true);
   gSet.cpuGraph  = s_prefs.getBool("cpugraph", true);
   gSet.shotFlash = s_prefs.getBool("shotflash", false);
@@ -672,7 +672,7 @@ static int appNeedKB(const char * label)
 {
   static const struct { const char * n; int kb; } T_[] = {
     { "Task Manager", 18 }, { "Files", 14 }, { "Neat", 22 }, { "Tidy", 20 }, { "Doodle", 18 }, { "Browser", 30 },
-    { "Rugged", 18 }, { "Pictures", 24 }, { "Music", 14 }, { "Nic Sweep", 12 }, { "Screenshot", 6 }, { "Clock", 10 }, { "Latch", 24 }, { "HTML Games", 8 }, { "HTML Programs", 8 }, { "Git-Store", 12 }, { "Settings", 16 }, { "Messages", 16 }, { "Ping", 14 }, { "Games", 6 }, { "Steady", 14 },
+    { "Rugged", 18 }, { "Pictures", 18 }, { "Music", 14 }, { "Nic Sweep", 12 }, { "Screenshot", 6 }, { "Clock", 10 }, { "Latch", 24 }, { "HTML Games", 8 }, { "HTML Programs", 8 }, { "Git-Store", 12 }, { "Settings", 16 }, { "Messages", 16 }, { "Ping", 14 }, { "Games", 6 }, { "Steady", 14 },
   };
   for (auto & e : T_) if (!strcmp(e.n, label)) return e.kb;
   return 10;

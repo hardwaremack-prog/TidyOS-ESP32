@@ -2,7 +2,7 @@
 // TidyOS: reads a .png row by row, with little memory - for the Pictures app.
 // Inflate (stored, fixed and dynamic Huffman blocks, done the simple bit-by-bit way), un-filtering, and
 // every colour type (grey, RGB, palette, with or without alpha; 1 to 16 bits). Not interlaced PNGs.
-// Memory: two rows, plus a window for repeats - 32 KB when free, else 8 KB (TidyOS's own screenshots
+// Memory: two rows, plus a 32 KB window for repeats (part of it in 32-bit-only memory when short) (TidyOS's own screenshots
 // only reach back one row, so they always fit).
 #include <cstdio>
 #include <cstdint>
@@ -10,6 +10,9 @@
 #include <cstdlib>
 #include <functional>
 #include <string>
+#if __has_include(<esp_heap_caps.h>)
+#include <esp_heap_caps.h>
+#endif
 
 namespace pngr {
 struct Huff { int16_t count[16]; int16_t sym[320]; };
@@ -19,7 +22,28 @@ struct Reader {
   uint32_t left = 0;            // bytes left in the current IDAT chunk
   bool eof = false;
   uint32_t bitbuf = 0; int bitcnt = 0;
-  uint8_t * win = nullptr; uint32_t wsize = 0, wpos = 0, total = 0;
+  // the window of recent bytes that repeats copy from. A PNG made on a PC can copy from up to 32 KB back, so
+  // the window must be the full 32 KB (a smaller one gives a garbled picture). When there isn't 32 KB in one
+  // piece, it's 8 KB of ordinary memory plus 24 KB of the ESP32's "32-bit only" memory, which nothing else
+  // here uses: that part is read and written a whole 4-byte word at a time.
+  uint8_t * win = nullptr; uint32_t * win32 = nullptr; uint32_t wA = 0;
+  uint32_t wsize = 0, wpos = 0, total = 0;
+  inline void wput(uint32_t p, uint8_t b) {
+    if (p < wA) { win[p] = b; return; }
+    p -= wA; uint32_t & w = win32[p >> 2]; int sh = (p & 3) * 8; w = (w & ~(0xFFu << sh)) | ((uint32_t)b << sh);
+  }
+  inline uint8_t wget(uint32_t p) const { if (p < wA) return win[p]; p -= wA; return (uint8_t)(win32[p >> 2] >> ((p & 3) * 8)); }
+  bool allocWindow() {
+    wsize = 32768;
+    win = (uint8_t *)malloc(wsize);
+    if (win) { wA = wsize; return true; }
+    win = (uint8_t *)malloc(8192);
+    win32 = (uint32_t *)heap_caps_malloc(24576, MALLOC_CAP_32BIT);
+    if (win && win32) { wA = 8192; return true; }
+    freeWindow();
+    return false;
+  }
+  void freeWindow() { free(win); win = nullptr; if (win32) heap_caps_free(win32); win32 = nullptr; }
   std::function<bool(uint8_t)> out;   // each inflated byte; false = stop
   std::string err;
 
@@ -44,7 +68,7 @@ struct Reader {
     int b = bitbuf & 1; bitbuf >>= 1; --bitcnt; return b;
   }
   uint32_t getBits(int n) { uint32_t v = 0; for (int i = 0; i < n; ++i) v |= (uint32_t)getBit() << i; return v; }
-  bool emit(uint8_t b) { win[wpos] = b; wpos = (wpos + 1) % wsize; ++total; return out(b); }
+  bool emit(uint8_t b) { wput(wpos, b); wpos = (wpos + 1) % wsize; ++total; return out(b); }
 
   static void build(Huff & h, const uint8_t * len, int n) {
     int16_t offs[16];
@@ -85,7 +109,8 @@ struct Reader {
       uint32_t dist = DB[d] + getBits(DE[d]);
       if (dist > total) { err = "That PNG is damaged."; return false; }
       if (dist > wsize) { err = "That PNG needs more memory than is free (close an app, or try a smaller picture)."; return false; }
-      while (len--) { if (!emit(win[(wpos + wsize - dist) % wsize])) return false; }
+      if (dist > wsize || dist > total) { err = "That PNG is damaged."; return false; }
+      while (len--) { if (!emit(wget((wpos + wsize - dist) % wsize))) return false; }
     }
   }
   bool inflate() {
@@ -189,9 +214,7 @@ inline std::string read(FILE * f, std::function<bool(int, int)> info, std::funct
       if (!buf) return "Not enough memory to open this picture.";
       uint8_t * prev = buf, * cur = buf + rb, * rgb = buf + rb * 2;
       memset(prev, 0, rb);
-      r.wsize = 32768; r.win = (uint8_t *)malloc(r.wsize);
-      if (!r.win) { r.wsize = 8192; r.win = (uint8_t *)malloc(r.wsize); }
-      if (!r.win) { free(buf); return "Not enough memory to open this picture."; }
+      if (!r.allocWindow()) { free(buf); return "Not enough memory to open this picture (it needs about 40 KB free)."; }
       int y = 0, pos = -1, filter = 0;               // pos -1: waiting for the row's filter byte
       r.out = [&](uint8_t b) -> bool {
         if (pos < 0) { filter = b; pos = 0; return true; }
@@ -228,7 +251,7 @@ inline std::string read(FILE * f, std::function<bool(int, int)> info, std::funct
       };
       r.inflate();
       std::string e = y >= h ? "" : (r.err.empty() ? "That PNG is cut short." : r.err);
-      free(r.win); free(buf);
+      r.freeWindow(); free(buf);
       return e;
     } else fseek(f, len + 4, SEEK_CUR);
   }
