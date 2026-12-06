@@ -38,7 +38,7 @@ static char s_news[6][120];
 static int s_newsCount = 0;
 static volatile int s_newsVer = 0;          // changes whenever the headlines do
 // stock prices, also from the page (Anthropic, Nvidia and friends): "ANT 97.17 +1.20%"
-static char s_stk[12][120];
+static char s_stk[12][44];                  // (a quote is at most 40 letters)
 static int s_stkCount = 0;
 static volatile int s_stkVer = 0;
 
@@ -90,7 +90,7 @@ void deskNewsFromPage(const char * t)
 
 // files dropped on the page: the page saves them in SD:/Incoming, then the desktop asks where each one goes
 static portMUX_TYPE s_dropMux = portMUX_INITIALIZER_UNLOCKED;
-static char s_dropQ[8][100];
+static char s_dropQ[4][100];                // (files dropped on the desktop, waiting their turn)
 static volatile int s_dropW = 0, s_dropR = 0;
 bool gitStoreDropAt(int x, int y);          // gitstore_app.h
 void deskDropStart(int x, int y)            // the page has files to send (screen server task); x, y = where they were dropped
@@ -104,7 +104,7 @@ void deskDropStart(int x, int y)            // the page has files to send (scree
 void deskDropped(const char * name)         // one has arrived in SD:/Incoming
 {
   portENTER_CRITICAL(&s_dropMux);
-  if (s_dropW - s_dropR < 8) { strlcpy(s_dropQ[s_dropW % 8], name, sizeof(s_dropQ[0])); s_dropW++; }
+  if (s_dropW - s_dropR < 4) { strlcpy(s_dropQ[s_dropW % 4], name, sizeof(s_dropQ[0])); s_dropW++; }
   portEXIT_CRITICAL(&s_dropMux);
 }
 static void deskDropTick()                  // on the desktop's timer: ask where each dropped file goes
@@ -113,7 +113,7 @@ static void deskDropTick()                  // on the desktop's timer: ask where
   if (asking || s_dropR == s_dropW) return;
   char name[100];
   portENTER_CRITICAL(&s_dropMux);
-  strlcpy(name, s_dropQ[s_dropR % 8], sizeof(name));
+  strlcpy(name, s_dropQ[s_dropR % 4], sizeof(name));
   s_dropR++;
   portEXIT_CRITICAL(&s_dropMux);
   asking = true;
@@ -366,15 +366,15 @@ static void drawTempGraph(Canvas * cv, int gx, int gy, int gw, int gh)
 // flow round right where it is (remembered).
 struct Ticker {
   const char * fwd, * back, * pref;           // tag text each way, and where the direction is remembered
-  char (*items)[120]; int * count; volatile int * ver;
+  const char * items; int stride; int * count; volatile int * ver;   // item h is items + h * stride
   Rect rect = Rect(0, 0, -1, -1);
   bool rev = false, loaded = false;
   std::string str;                            // the loop: all items with separators
   std::vector<uint8_t> w;                     // each letter's width (worked out once per set of items)
   std::vector<uint8_t> head;                  // which item each letter belongs to (the dots under the tag)
   int built = -1, idx = 0, px = 0;            // the version the loop was built from; the letter at the left edge
-  Ticker(const char * f, const char * b, const char * p, char (*it)[120], int * n, volatile int * v)
-    : fwd(f), back(b), pref(p), items(it), count(n), ver(v) {}
+  Ticker(const char * f, const char * b, const char * p, const char * it, int st, int * n, volatile int * v)
+    : fwd(f), back(b), pref(p), items(it), stride(st), count(n), ver(v) {}
   const char * tag() const { return rev ? back : fwd; }
 };
 void deskStocksFromPage(const char * t)
@@ -389,8 +389,8 @@ void deskStocksFromPage(const char * t)
   s_stkVer++;
   s_wxVer++;
 }
-static Ticker s_newsT("< NEWS", "NEWS >", "newsrev", s_news, &s_newsCount, &s_newsVer);
-static Ticker s_stkT("< STOCKS", "STOCKS >", "stockrev", s_stk, &s_stkCount, &s_stkVer);
+static Ticker s_newsT("< NEWS", "NEWS >", "newsrev", &s_news[0][0], sizeof(s_news[0]), &s_newsCount, &s_newsVer);
+static Ticker s_stkT("< STOCKS", "STOCKS >", "stockrev", &s_stk[0][0], sizeof(s_stk[0]), &s_stkCount, &s_stkVer);
 static int tickTextX(Canvas * cv, Ticker & t) { return t.rect.X1 + 9 + cv->textExtent(&FONT_std_12, "< STOCKS") + 12; }
 static void tickBuild(Canvas * cv, Ticker & t)
 {
@@ -399,7 +399,7 @@ static void tickBuild(Canvas * cv, Ticker & t)
   t.str.clear(); t.w.clear(); t.head.clear();
   static const char * SEP = "   |   ";
   for (int h = 0; h < *t.count; ++h) {
-    std::string part = std::string(t.items[h]) + SEP;
+    std::string part = std::string(t.items + h * t.stride) + SEP;
     for (char c : part) {
       char cs[2] = { c, 0 };
       t.str += c;
