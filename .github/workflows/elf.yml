@@ -65,3 +65,14 @@ jobs:
         with:
           name: firmware-elf
           path: .pio/build/nodemcu-32s-html5/firmware.elf
+
+      - name: Memory map (biggest RAM users)
+        run: |
+          B=$(dirname $(ls ~/.platformio/packages/toolchain-xtensa-esp32*/bin/xtensa-esp32-elf-nm | head -1))
+          E=.pio/build/nodemcu-32s-html5/firmware.elf
+          $B/xtensa-esp32-elf-size -A $E | egrep 'dram0|iram0|flash|bss|data|Total'
+          echo "=== biggest RAM (.bss/.data) symbols ==="
+          $B/xtensa-esp32-elf-nm -S -C --size-sort $E | egrep ' [bBdD] ' | tail -45
+          echo "=== biggest flash symbols ==="
+          $B/xtensa-esp32-elf-nm -S -C --size-sort $E | egrep ' [rR] ' | tail -15
+          ls -l .pio/build/nodemcu-32s-html5/firmware.bin
