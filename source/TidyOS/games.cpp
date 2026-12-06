@@ -1090,7 +1090,7 @@ public:
     {
       int mx = x + 98 + 70 + 6;
       struct MB { const char * t; int w; int what; };
-      static const MB mb[5] = { { "MP3", 48, 0 }, { "MIDI", 48, 1 }, { "Next", 48, 2 }, { "Vol-", 40, 3 }, { "Vol+", 40, 4 } };
+      static const MB mb[5] = { { "Music", 48, 0 }, { "MIDI", 48, 1 }, { "Next", 48, 2 }, { "Vol-", 40, 3 }, { "Vol+", 40, 4 } };
       for (auto & d : mb) {
         auto b = S(new uiButton(this, d.t, Point(mx, y), Size(d.w, 22)));
         b->setFocusIndex(-1);
