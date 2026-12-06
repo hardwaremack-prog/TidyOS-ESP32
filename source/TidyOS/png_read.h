@@ -26,24 +26,26 @@ struct Reader {
   // the window must be the full 32 KB (a smaller one gives a garbled picture). When there isn't 32 KB in one
   // piece, it's 8 KB of ordinary memory plus 24 KB of the ESP32's "32-bit only" memory, which nothing else
   // here uses: that part is read and written a whole 4-byte word at a time.
-  uint8_t * win = nullptr; uint32_t * win32 = nullptr; uint32_t wA = 0;
+  // (volatile: the compiler must use whole 4-byte loads and stores there - a 1-byte store to that memory is
+  // silently lost, and a 1-byte load is emulated very slowly)
+  uint8_t * win = nullptr; volatile uint32_t * win32 = nullptr; uint32_t wA = 0;
   uint32_t wsize = 0, wpos = 0, total = 0;
   inline void wput(uint32_t p, uint8_t b) {
     if (p < wA) { win[p] = b; return; }
-    p -= wA; uint32_t & w = win32[p >> 2]; int sh = (p & 3) * 8; w = (w & ~(0xFFu << sh)) | ((uint32_t)b << sh);
+    p -= wA; int sh = (p & 3) * 8; uint32_t w = win32[p >> 2]; win32[p >> 2] = (w & ~(0xFFu << sh)) | ((uint32_t)b << sh);
   }
-  inline uint8_t wget(uint32_t p) const { if (p < wA) return win[p]; p -= wA; return (uint8_t)(win32[p >> 2] >> ((p & 3) * 8)); }
+  inline uint8_t wget(uint32_t p) const { if (p < wA) return win[p]; p -= wA; uint32_t w = win32[p >> 2]; return (uint8_t)(w >> ((p & 3) * 8)); }
   bool allocWindow() {
     wsize = 32768;
     win = (uint8_t *)malloc(wsize);
     if (win) { wA = wsize; return true; }
     win = (uint8_t *)malloc(8192);
-    win32 = (uint32_t *)heap_caps_malloc(24576, MALLOC_CAP_32BIT);
+    win32 = (volatile uint32_t *)heap_caps_malloc(24576, MALLOC_CAP_32BIT);
     if (win && win32) { wA = 8192; return true; }
     freeWindow();
     return false;
   }
-  void freeWindow() { free(win); win = nullptr; if (win32) heap_caps_free(win32); win32 = nullptr; }
+  void freeWindow() { free(win); win = nullptr; if (win32) heap_caps_free((void *)win32); win32 = nullptr; }
   std::function<bool(uint8_t)> out;   // each inflated byte; false = stop
   std::string err;
 
