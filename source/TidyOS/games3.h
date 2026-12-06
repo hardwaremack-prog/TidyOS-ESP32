@@ -381,11 +381,14 @@ public:
     if (k.train < 0) return;
     if (k.trainT) { --k.trainT; if ((k.trainT % 5) == 0) dirtyB(i); return; }
     if (food(k.side) >= foodCap(k.side)) { if (k.side == 0 && (ticks % 50) == 0) report("Need more food - build a farm."); return; }
+    // each side has its own share of the 48 places, so a big army of yours can't leave the Skarn with none
+    if (food(k.side) >= (k.side == 0 ? 28 : 16)) { if (k.side == 0 && (ticks % 50) == 0) report("Your army is at full strength (28)."); return; }
     // out the door: the first open tile around it
     int s = bi(k.type).size;
     for (int r = 1; r <= 3; ++r) for (int y = k.ty - r; y <= k.ty + s - 1 + r; ++y) for (int x = k.tx - r; x <= k.tx + s - 1 + r; ++x) {
       if (!walk(x, y)) continue;
       int n = addUnit(k.train, k.side, x, y);
+      if (n < 0) return;                                // (no place free just now: it waits, not lost)
       if (n >= 0) {
         if (isWorker(k.train)) orderGatherNearest(n, k.side == 1 || (ticks & 1) ? MINE : TREE);
         else if (k.side == 0) { orderMove(n, imin(MW - 1, k.tx + s + 1), imax(0, k.ty - 1)); u[n].ordered = false; }
@@ -409,9 +412,31 @@ public:
   // ---- the Skarn: gather, train, and raid every so often, a little bigger each time
   void ai() {
     if (++aiTick % 10) return;
-    gold[1] += level == 0 ? 1 : level == 1 ? 2 : 4;      // a little help: they don't build up like you do
-    int peons = 0, army = 0;
-    for (int i = 0; i < NU; ++i) if (u[i].alive && u[i].side == 1) { if (isWorker(u[i].type)) { ++peons; if (u[i].state == IDLE) orderGatherNearest(i, (i & 1) ? TREE : MINE); } else ++army; }
+    bool dry = !res[2][20];                             // their own mine is empty: they live off the land instead
+    gold[1] += (level == 0 ? 1 : level == 1 ? 2 : 4) * (dry ? 3 : 1);   // a little help: they don't build up like you do
+    int peons = 0, army = 0, barr = 0, hall = 0;
+    for (int i = 0; i < NU; ++i) if (u[i].alive && u[i].side == 1) {
+      if (isWorker(u[i].type)) { ++peons; if (u[i].state == IDLE) orderGatherNearest(i, (i & 1) || dry ? TREE : MINE); }   // (not a march to your mine)
+      else {
+        ++army;
+        // a raider left standing far from home with nothing to do (its target fell): on to your next building
+        int tx = u[i].x / TS, ty = u[i].y / TS;
+        if (u[i].state == IDLE && wave > 0 && (tx < 15 || ty > 11)) {
+          int t = -1, bd = 1 << 30;
+          for (int j = 0; j < NB; ++j) if (b[j].alive && b[j].side == 0) { int d = (b[j].tx - tx) * (b[j].tx - tx) + (b[j].ty - ty) * (b[j].ty - ty); if (d < bd) { bd = d; t = j; } }
+          if (t >= 0) { orderAttack(i, 2, t); u[i].ordered = true; }
+        }
+      }
+    }
+    for (int i = 0; i < NB; ++i) if (b[i].alive && b[i].side == 1) { if (b[i].type == BARRACKS) ++barr; if (b[i].type == HALL) ++hall; }
+    if (hall && !barr && gold[1] >= 120) {              // barracks knocked down: put up new ones (they used to give up here)
+      for (int t = 0; t < 40; ++t) {
+        int x = 18 + esp_random() % 10, y = 1 + esp_random() % 9;
+        bool ok = true;
+        for (int j = 0; j < 2; ++j) for (int q = 0; q < 2; ++q) if (!walk(x + q, y + j)) ok = false;
+        if (ok) { gold[1] -= 120; wood[1] = imax(0, wood[1] - 60); addBld(BARRACKS, 1, x, y, true); break; }
+      }
+    }
     for (int i = 0; i < NB; ++i) if (b[i].alive && b[i].side == 1 && built(i)) {
       if (b[i].type == HALL && peons < 5) startTrain(i, PEON);
       if (b[i].type == BARRACKS && (level > 0 || (aiTick / 10) % 2 == 0)) startTrain(i, (aiTick / 10) % 3 == 0 ? TROLL : GRUNT);
