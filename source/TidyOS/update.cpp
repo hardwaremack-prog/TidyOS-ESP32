@@ -392,7 +392,9 @@ void updateRelayHttp(WiFiClient & c, const std::string & query, const std::strin
     mbedtls_sha256_update_ret(&ctx, (const uint8_t *)early.data(), first);
     s_buGot = first;
   }
-  static uint8_t buf[1460];
+  std::unique_ptr<uint8_t[]> bufp(new (std::nothrow) uint8_t[1460]);   // (only while updating: not kept all the time)
+  uint8_t * buf = bufp.get();
+  if (!buf) ok = false;
   uint32_t last = millis();
   while (ok && (long)s_buGot < len) {
     int a = c.available();
@@ -401,7 +403,7 @@ void updateRelayHttp(WiFiClient & c, const std::string & query, const std::strin
       delay(2);
       continue;
     }
-    int r = c.read(buf, std::min((long)sizeof(buf), std::min((long)a, len - (long)s_buGot)));
+    int r = c.read(buf, std::min((long)1460, std::min((long)a, len - (long)s_buGot)));
     if (r <= 0) continue;
     last = millis();
     if (fwrite(buf, 1, r, f) != (size_t)r) { ok = false; strlcpy(s_buMsg, "SD card write failed", sizeof(s_buMsg)); break; }

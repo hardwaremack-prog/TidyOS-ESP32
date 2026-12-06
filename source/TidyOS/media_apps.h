@@ -1,3 +1,5 @@
+#include <memory>
+#include <new>
 #pragma once
 // ====================================================================== Pictures + Music
 // (included from apps.cpp)
@@ -99,7 +101,8 @@ struct Ditherer {
 // ---- the picture cache (the shrunk, dithered picture the view paints from): 4 bits a pixel, so half the size it
 // was - it lives on the board's small flash when there's no SD card. Header: width, height (2 x 16 bits), then
 // the 16 palette bytes (RGBA2222); rows of (width + 1) / 2 bytes, two pixels each.
-static uint8_t s_pvMap[256];                          // RGBA2222 byte -> palette index
+static uint8_t s_pvMap[256];
+static uint8_t * s_pvRowBuf = nullptr;                // 1 KB, while a picture's cache is being written                          // RGBA2222 byte -> palette index
 static int s_pvBpp = 4;                               // bits a pixel in the cache: 1 (black & white), 2 or 4
 static void pvHeader(FILE * out, int w, int h)
 {
@@ -114,23 +117,34 @@ static void pvHeader(FILE * out, int w, int h)
 }
 static const int PV_HEAD = 22;
 // the cache file, written through a 2 KB buffer: the flash is slow at many small writes (a row is ~120 bytes)
+static char * s_pvOutBuf = nullptr;                   // its 2 KB write buffer, only while writing
 static FILE * pvOpenOut()
 {
-  static char buf[2048];
   FILE * f = fopen(pvCache().c_str(), "wb");
-  if (f) setvbuf(f, buf, _IOFBF, sizeof(buf));
+  if (!f) return f;
+  if (!s_pvOutBuf) s_pvOutBuf = (char *)malloc(2048);
+  if (s_pvOutBuf) setvbuf(f, s_pvOutBuf, _IOFBF, 2048);
+  if (!s_pvRowBuf) s_pvRowBuf = (uint8_t *)malloc(1024);
   return f;
+}
+static void pvCloseOut(FILE * f)
+{
+  if (f) fclose(f);
+  free(s_pvOutBuf); s_pvOutBuf = nullptr;
+  free(s_pvRowBuf); s_pvRowBuf = nullptr;
 }
 static int pvRowBytes(int w, int bpp) { return (w * bpp + 7) / 8; }
 static void pvRows(FILE * out, const uint8_t * px, int w, int rows)
 {
-  static uint8_t b[1024];                             // (static: off the stack)
-  int per = 8 / s_pvBpp, wc = imin(w, (int)sizeof(b) * per), rb = pvRowBytes(w, s_pvBpp);
+  static uint8_t sb[64];                              // (the 1 KB row buffer only exists while a picture is opened)
+  uint8_t * b = s_pvRowBuf ? s_pvRowBuf : sb;
+  const size_t bsz = s_pvRowBuf ? 1024 : sizeof(sb);
+  int per = 8 / s_pvBpp, wc = imin(w, (int)bsz * per), rb = pvRowBytes(w, s_pvBpp);
   for (int r = 0; r < rows; ++r, px += w) {
-    memset(b, 0, sizeof(b));
+    memset(b, 0, bsz);
     for (int x = 0; x < wc; ++x) b[x / per] |= s_pvMap[px[x]] << (8 - s_pvBpp - (x % per) * s_pvBpp);
-    fwrite(b, 1, imin(rb, (int)sizeof(b)), out);
-    for (int k = sizeof(b); k < rb; ++k) fputc(0, out);
+    fwrite(b, 1, imin(rb, (int)bsz), out);
+    for (int k = bsz; k < rb; ++k) fputc(0, out);
   }
 }
 // room for the cache? On the board's flash a nearly full disk gets very slow (it seemed to lock up), so keep
@@ -188,8 +202,8 @@ static std::string pvDecode(const std::string & path, int & outW, int & outH, in
 {
   remove(pvCache().c_str());                          // (its room counts as free for the new one)
   FILE * f = fopen(path.c_str(), "rb");
-  static char inBuf[2048];                            // (read in 2 KB pieces: the flash is slow at small reads)
-  if (f) setvbuf(f, inBuf, _IOFBF, sizeof(inBuf));
+  std::unique_ptr<char[]> inBuf(f ? new (std::nothrow) char[2048] : nullptr);   // read in 2 KB pieces (the flash is slow
+  if (f && inBuf) setvbuf(f, inBuf.get(), _IOFBF, 2048);                           // at small reads) - freed when done
   if (!f) return "Can't open that file.";
   std::string err;
   const char * e = fileExt(path.c_str());
@@ -218,7 +232,7 @@ static std::string pvDecode(const std::string & path, int & outW, int & outH, in
         outW = j.w; outH = j.h;
       }
       }
-      if (j.out) fclose(j.out);
+      pvCloseOut(j.out); j.out = nullptr;
       free(j.stripe);
     }
     free(work);
@@ -249,7 +263,7 @@ static std::string pvDecode(const std::string & path, int & outW, int & outH, in
     if (!roomErr.empty()) err = roomErr;
     else if (err.empty() && (!line || !out)) err = !out && line ? "Can't write the picture cache." : "Not enough memory to open this picture.";
     outW = ow; outH = oh;
-    if (out) fclose(out);
+    pvCloseOut(out); out = nullptr;
     free(line);
   } else {                                           // BMP
     uint8_t h[54];
@@ -298,7 +312,7 @@ static std::string pvDecode(const std::string & path, int & outW, int & outH, in
           }
           outW = ow; outH = oh;
         }
-        if (out) fclose(out);
+        pvCloseOut(out); out = nullptr;
         free(row); free(line);
       }
     }

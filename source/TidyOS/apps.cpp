@@ -3348,6 +3348,7 @@ public:
   static AppFrame * inst;
   AboutView * view;
   uiLabel * pos;
+  char liveBuf[640];
   AboutApp() : AppFrame("About TidyOS", Point(40, 20), Size(560, 420), &inst) {
     view = new AboutView(this, Point(cx, cy), Size(536, 336));
     int by = cy + 344;
@@ -3358,13 +3359,13 @@ public:
     view->onScroll = [this]() { refresh(); };       // (no timer: redrawing every few seconds made it flash)
   }
   void refresh() {
-    static char b[640];                             // (static: kept off the small UI stack)
+    char * b = liveBuf;                             // (part of the window: kept off the small UI stack, gone when closed)
     char net[64] = "Not on home Wi-Fi.";
     if (WiFi.status() == WL_CONNECTED) { IPAddress ip = WiFi.localIP(); snprintf(net, sizeof(net), "On Wi-Fi at %u.%u.%u.%u, signal %d dBm.", ip[0], ip[1], ip[2], ip[3], (int)WiFi.RSSI()); }
     unsigned long up = (unsigned long)(esp_timer_get_time() / 1000000ULL);
     int64_t t = 0, u = 0; char fl[48] = "";
     if (gFlashMounted && FileBrowser::getFSInfo(DriveType::SPIFFS, 0, &t, &u)) snprintf(fl, sizeof(fl), ", %u KB of its own storage free", (unsigned)((t - u) / 1024));
-    snprintf(b, sizeof(b),
+    snprintf(b, sizeof(liveBuf),
       "TidyOS " TIDYOS_VERSION ", board %s. Chip: %s revision %d, %d cores at %u MHz. Flash chip: %u MB%s. "
       "Memory: %u KB free of %u KB right now, %u KB the lowest it's been. Running %uh %um without a restart. "
       "Screen: %d colours. %s\n",
