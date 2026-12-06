@@ -1988,7 +1988,7 @@ public:
     dstCb->setChecked(gSet.dst);
     label("Daylight saving", cx + 208, y + 22, 110, 18);
     colorsBtn = button("", cx + 330, y + 19, 256);
-    colorsBtn->onClick = [this]() { colors = colors == 0 ? 8 : colors == 8 ? 4 : colors == 4 ? 2 : 0; showColors(); };
+    colorsBtn->onClick = [this]() { colors = colors == 2 ? 0 : 2; showColors(); };   // Auto (4 colours) or black & white: 8 no longer fit
     showColors();
 
     y += 50;
