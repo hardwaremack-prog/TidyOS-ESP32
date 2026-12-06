@@ -4,6 +4,7 @@
 #include <dirent.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <atomic>
 #include "fileserver.h"
 #include "core.h"
 #include "screen.h"
@@ -28,6 +29,11 @@ void netMdnsRefresh() { s_mdnsRedo = true; }   // the hotspot started or stopped
 // address, so: (re)start it whenever any of those happened. Cheap to call often.
 void netMdnsBegin()
 {
+  // called from the screen loop, the file server's task and printer search: only one at a time may
+  // touch it (two restarting it at once could hang the network)
+  static std::atomic_flag busy = ATOMIC_FLAG_INIT;
+  if (busy.test_and_set()) return;
+  struct Done { std::atomic_flag & f; ~Done() { f.clear(); } } done{busy};
   static bool up = false;
   static uint32_t ip = 0, lastTry = 0;
   if (WiFi.status() != WL_CONNECTED) return;
@@ -438,7 +444,10 @@ void fileServerSet(bool on)
   if (gSet.fileShare != on) { gSet.fileShare = on; settingsSave(); }
   if (on && !s_taskStarted) {
     s_taskStarted = true;
-    xTaskCreatePinnedToCore(serverTask, "fileweb", 8192, nullptr, 1, nullptr, 0);   // (SD card writes need the room)
+    if (xTaskCreatePinnedToCore(serverTask, "fileweb", 8192, nullptr, 1, nullptr, 0) != pdPASS) {   // (SD card writes need the room)
+      s_taskStarted = false;          // (left "started", it never got another chance until a restart)
+      Serial.printf("[TidyOS] file sharing couldn't start: not enough memory (%uK free, biggest piece %uK)\n", (unsigned)(ramFree() / 1024), (unsigned)(ramBiggest() / 1024));
+    }
   }
 }
 
@@ -459,11 +468,13 @@ bool fileServerPause()
   return true;
 }
 
-// starts it (if needed) and waits up to 1.5 s until it's listening, so the browser's first request finds it
-void fileServerMediaReady()
+// starts it (if needed) and waits up to 2 s until it's listening, so the browser's first request finds it.
+// True once it's listening.
+bool fileServerMediaReady()
 {
   fileServerMedia(true);
-  for (int i = 0; i < 75 && !s_listening && (WiFi.status() == WL_CONNECTED || screenApOn()); ++i) delay(20);
+  for (int i = 0; i < 100 && !s_listening && s_taskStarted && (WiFi.status() == WL_CONNECTED || screenApOn()); ++i) delay(20);
+  return s_listening;
 }
 
 void fileServerMedia(bool on)
@@ -472,7 +483,10 @@ void fileServerMedia(bool on)
   if (on) s_lastUse = millis();
   if (on && !s_taskStarted) {
     s_taskStarted = true;
-    xTaskCreatePinnedToCore(serverTask, "fileweb", 8192, nullptr, 1, nullptr, 0);   // (SD card writes need the room)
+    if (xTaskCreatePinnedToCore(serverTask, "fileweb", 8192, nullptr, 1, nullptr, 0) != pdPASS) {   // (SD card writes need the room)
+      s_taskStarted = false;          // (left "started", it never got another chance until a restart)
+      Serial.printf("[TidyOS] file sharing couldn't start: not enough memory (%uK free, biggest piece %uK)\n", (unsigned)(ramFree() / 1024), (unsigned)(ramBiggest() / 1024));
+    }
   }
 }
 
