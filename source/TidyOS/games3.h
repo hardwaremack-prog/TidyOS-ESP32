@@ -78,6 +78,7 @@ public:
     trees(28, 0, 2, 9); trees(23, 0, 5, 1); trees(18, 7, 3, 2);          // theirs, the same
     addBld(HALL, 0, 2, 17, true);
     addBld(FARM, 0, 5, 14, true);
+    addBld(BARRACKS, 0, 2, 14, true);                // you start with barracks too, like them
     addBld(HALL, 1, 25, 2, true);
     addBld(BARRACKS, 1, 22, 6, true);
     addBld(FARM, 1, 27, 7, true);
@@ -691,6 +692,7 @@ public:
   }
   void key(uiKeyEventInfo const & k) override {
     if (k.VK == VK_ESCAPE) { placing = -1; clearSel(); }
+    if ((k.VK == VK_c || k.VK == VK_C) && !over) { gold[0] += 1000; wood[0] += 1000; report("+1000 gold, +1000 wood"); }
     if (k.VK == VK_h || k.VK == VK_H) { clearSel(); for (int i = 0; i < NB; ++i) if (b[i].alive && b[i].side == 0 && b[i].type == HALL) { b[i].sel = 1; dirtyB(i); break; } }
     panelSig = -1; dirty(Rect(FW, 0, FW + PW, FH)); flushDirty();
   }
