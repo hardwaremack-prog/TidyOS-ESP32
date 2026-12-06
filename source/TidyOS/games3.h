@@ -358,7 +358,7 @@ public:
       return;
     }
     if (k.train < 0) return;
-    if (k.trainT) { --k.trainT; return; }
+    if (k.trainT) { --k.trainT; if ((k.trainT % 5) == 0) dirtyB(i); return; }
     if (food(k.side) >= foodCap(k.side)) { if (k.side == 0 && (ticks % 50) == 0) report("Need more food - build a farm."); return; }
     // out the door: the first open tile around it
     int s = bi(k.type).size;
@@ -424,7 +424,7 @@ public:
     if (sig != panelSig) { panelSig = sig; dirty(Rect(FW, 0, FW + PW, FH)); }
     flushDirty();
   }
-  int selSig() { int s = 0; for (int i = 0; i < NU; ++i) if (u[i].alive && u[i].sel) s += (i + 1) * 31 + u[i].hp; for (int i = 0; i < NB; ++i) if (b[i].alive && b[i].sel) s += (i + 1) * 977 + b[i].hp + b[i].train * 7 + b[i].prog; return s; }
+  int selSig() { int s = 0; for (int i = 0; i < NU; ++i) if (u[i].alive && u[i].sel) s += (i + 1) * 31 + u[i].hp; for (int i = 0; i < NB; ++i) if (b[i].alive && b[i].sel) s += (i + 1) * 977 + b[i].hp + b[i].train * 7 + b[i].prog + b[i].trainT / 5 * 3; return s; }
 
   // ---- what changed
   void dirtyU(int i) { dirty(Rect(u[i].x - 9, u[i].y - 11, u[i].x + 9, u[i].y + 9)); }
@@ -474,7 +474,12 @@ public:
       const char * tag = bi(b[i].type).tag;
       cv->drawText(&FONT_std_12, px + (s - cv->textExtent(&FONT_std_12, tag)) / 2, py + s / 2 - 8, tag);
       if (!done) { char p[8]; snprintf(p, sizeof(p), "%d%%", b[i].prog * 100 / bi(b[i].type).time); cv->drawText(&FONT_std_12, px + 4, py + s / 2 + 2, p); }
-      else if (b[i].train >= 0) { char p[4] = { '+', ui(b[i].train).letter, 0 }; cv->drawText(&FONT_std_12, px + 4, py + s / 2 + 2, p); }
+      else if (b[i].train >= 0) {                      // training: who, how far along, and a bar
+        int full = ui(b[i].train).time, pc = (full - b[i].trainT) * 100 / full;
+        char p[12]; snprintf(p, sizeof(p), "%c %d%%", ui(b[i].train).letter, pc);
+        cv->drawText(&FONT_std_12, px + (s - cv->textExtent(&FONT_std_12, p)) / 2, py + s / 2 + 1, p);
+        hpBar(cv, px + 4, py + s - 9, s - 8, full - b[i].trainT, full);
+      }
       if (b[i].hp < bi(b[i].type).hp || b[i].sel) hpBar(cv, px + 2, py + s - 5, s - 4, b[i].hp, bi(b[i].type).hp);
       if (b[i].sel) { cv->setPenColor(T.accent); cv->drawRectangle(px - 1, py - 1, px + s, py + s); }
     }
@@ -551,7 +556,12 @@ public:
       if (k.side == 0 && built(oneB)) {
         if (k.type == HALL) btn("Peasant 50g", 100 + PEASANT, gold[0] >= 50 && k.train < 0);
         if (k.type == BARRACKS) { btn("Footman 80g 10w", 100 + FOOTMAN, gold[0] >= 80 && wood[0] >= 10 && k.train < 0); btn("Archer 60g 30w", 100 + ARCHER, gold[0] >= 60 && wood[0] >= 30 && k.train < 0); }
-        if (k.train >= 0) { snprintf(s, sizeof(s), "Training %s", ui(k.train).name); line(s); }
+        if (k.train >= 0) {
+          int full = ui(k.train).time;
+          snprintf(s, sizeof(s), "Training %s", ui(k.train).name); line(s);
+          snprintf(s, sizeof(s), "%d%%  (%d s left)", (full - k.trainT) * 100 / full, (k.trainT + 9) / 10); line(s);
+          hpBar(cv, x + 6, ty, PW - 13, full - k.trainT, full); ty += 8;
+        }
       }
     } else if (nsel == 1) {
       line(ui(u[one].type).name);
