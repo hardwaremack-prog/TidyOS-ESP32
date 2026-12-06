@@ -50,6 +50,12 @@ private:
   int placing = -1;                                       // a building waiting to be placed (from the panel)
   bool dragging = false, moveOnUp = false; int dx0 = 0, dy0 = 0, dx1 = 0, dy1 = 0;
   int panelSig = -1;
+  int shotX0 = 0, shotY0 = 0, shotX1 = 0, shotY1 = 0, shotT = 0;  // a tower's last arrow, shown for a moment
+  void shotFrom(int bIdx, int uIdx) {
+    if (shotT) dirty(Rect(imin(shotX0, shotX1), imin(shotY0, shotY1), imax(shotX0, shotX1), imax(shotY0, shotY1)));
+    shotX0 = b[bIdx].tx * TS + TS; shotY0 = b[bIdx].ty * TS + 4; shotX1 = u[uIdx].x; shotY1 = u[uIdx].y; shotT = 3;
+    dirty(Rect(imin(shotX0, shotX1), imin(shotY0, shotY1), imax(shotX0, shotX1), imax(shotY0, shotY1)));
+  }
   struct Btn { Rect r; int what; };                       // the panel's buttons this frame
   Btn btns[6]; int nbtn = 0;
 
@@ -411,10 +417,17 @@ public:
     if (!built(i)) return;
     if (k.type == TOWER) {
       if (k.cool) { --k.cool; return; }
+      // the nearest one in reach that isn't its own side - workers, soldiers and ogres alike
+      int best = -1, bd = 99;
       for (int j = 0; j < NU; ++j) if (u[j].alive && u[j].side != k.side) {
         int tx = u[j].x / TS, ty = u[j].y / TS;
         int dx = tx < k.tx ? k.tx - tx : tx > k.tx + 1 ? tx - k.tx - 1 : 0, dy = ty < k.ty ? k.ty - ty : ty > k.ty + 1 ? ty - k.ty - 1 : 0;
-        if (imax(dx, dy) <= 5) { hurtUnit(j, 8, -1); k.cool = 14; return; }
+        int d = imax(dx, dy);
+        if (d <= 5 && d < bd) { bd = d; best = j; }
+      }
+      if (best >= 0) {
+        shotFrom(i, best);                              // an arrow you can see
+        hurtUnit(best, 10, -1); k.cool = 10;
       }
       return;
     }
@@ -535,6 +548,7 @@ public:
     for (int i = 0; i < NB; ++i) if (b[i].alive) bThink(i);
     ai();
     wild();
+    if (shotT && !--shotT) dirty(Rect(imin(shotX0, shotX1), imin(shotY0, shotY1), imax(shotX0, shotX1), imax(shotY0, shotY1)));
     int sig = gold[0] * 7 + wood[0] * 13 + food(0) * 101 + foodCap(0) * 1009 + (ticks / 10) * 3 + (raidAt - ticks) / 10 * 17 + selSig();
     if (sig != panelSig) { panelSig = sig; dirty(Rect(FW, 0, FW + PW, FH)); }
     flushDirty();
@@ -634,6 +648,7 @@ public:
         cv->setPenColor(T.win); cv->drawText(&fabgl::FONT_5x7, px + 4, py - 9, c);
       }
     }
+    if (shotT) { cv->setPenColor(T.accent); cv->drawLine(ox + shotX0, oy + shotY0, ox + shotX1, oy + shotY1); }
     if (dragging) {
       cv->setPenColor(T.accent);
       cv->drawRectangle(ox + imin(dx0, dx1), oy + imin(dy0, dy1), ox + imax(dx0, dx1), oy + imax(dy0, dy1));
