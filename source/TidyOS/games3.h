@@ -50,11 +50,117 @@ private:
   int placing = -1;                                       // a building waiting to be placed (from the panel)
   bool dragging = false, moveOnUp = false; int dx0 = 0, dy0 = 0, dx1 = 0, dy1 = 0;
   int panelSig = -1;
-  int shotX0 = 0, shotY0 = 0, shotX1 = 0, shotY1 = 0, shotT = 0;  // a tower's last arrow, shown for a moment
-  void shotFrom(int bIdx, int uIdx) {
-    if (shotT) dirty(Rect(imin(shotX0, shotX1), imin(shotY0, shotY1), imax(shotX0, shotX1), imax(shotY0, shotY1)));
-    shotX0 = b[bIdx].tx * TS + TS; shotY0 = b[bIdx].ty * TS + 4; shotX1 = u[uIdx].x; shotY1 = u[uIdx].y; shotT = 3;
-    dirty(Rect(imin(shotX0, shotX1), imin(shotY0, shotY1), imax(shotX0, shotX1), imax(shotY0, shotY1)));
+  // the ICBM (a tower of yours, 1900 gold): aim with a crosshair, then a missile flies, strikes, and a
+  // mushroom cloud goes up. Everything near the blast - anyone's people, buildings, trees - is hit.
+  static const int NUKE_GOLD = 1900, NUKE_R = 52, NK_FLY = 16, NK_BOOM = 36;
+  int nukeAim = -1, aimX = 0, aimY = 0;                 // a tower waiting for a target; the crosshair
+  int nkT = 0, nkX0 = 0, nkY0 = 0, nkX1 = 0, nkY1 = 0;  // in flight
+  int boomT = 0, boomX = 0, boomY = 0;                  // the strike and its cloud
+  Rect aimRect() const { return Rect(aimX - NUKE_R - 2, aimY - NUKE_R - 2, aimX + NUKE_R + 2, aimY + NUKE_R + 2); }
+  Rect flyRect() const { return Rect(imin(nkX0, nkX1) - 8, imax(0, imin(nkY0, nkY1) - 44), imax(nkX0, nkX1) + 8, imax(nkY0, nkY1) + 8); }
+  Rect boomRect() const { return Rect(boomX - NUKE_R - 6, boomY - 100, boomX + NUKE_R + 6, boomY + NUKE_R + 6); }
+  void launch(int x, int y) {
+    Bld & t = b[nukeAim];
+    nukeAim = -1;
+    dirty(aimRect());
+    if (!t.alive || gold[0] < NUKE_GOLD) { report("The launch was called off."); return; }
+    gold[0] -= NUKE_GOLD;
+    nkX0 = t.tx * TS + TS; nkY0 = t.ty * TS; nkX1 = x; nkY1 = y; nkT = NK_FLY;
+    report("ICBM away!");
+  }
+  void detonate() {
+    boomX = nkX1; boomY = nkY1; boomT = NK_BOOM;
+    for (int j = 0; j < NU; ++j) if (u[j].alive) {
+      int dx = u[j].x - boomX, dy = u[j].y - boomY;
+      if (dx * dx + dy * dy <= NUKE_R * NUKE_R) hurtUnit(j, 9999, -1);
+    }
+    for (int j = 0; j < NB; ++j) if (b[j].alive) {
+      int s = bi(b[j].type).size, cx = b[j].tx * TS + s * TS / 2, cy = b[j].ty * TS + s * TS / 2, dx = cx - boomX, dy = cy - boomY;
+      int r = NUKE_R + s * TS / 2;
+      if (dx * dx + dy * dy <= r * r) hurtBld(j, 500);   // most go; a town hall (600) is left standing, badly hurt
+    }
+    for (int y = imax(0, (boomY - NUKE_R) / TS); y <= imin(MH - 1, (boomY + NUKE_R) / TS); ++y)
+      for (int x = imax(0, (boomX - NUKE_R) / TS); x <= imin(MW - 1, (boomX + NUKE_R) / TS); ++x) {
+        int dx = x * TS + TS / 2 - boomX, dy = y * TS + TS / 2 - boomY;
+        if (map[y][x] == TREE && dx * dx + dy * dy <= NUKE_R * NUKE_R) { map[y][x] = GRASS; res[y][x] = 0; }
+      }
+    report("Direct hit!");
+    dirty(boomRect());
+  }
+  void paintNuke(Canvas * cv, int ox, int oy) {
+    if (nukeAim >= 0) {                                 // the crosshair, with the blast's reach
+      cv->setPenColor(T.accent);
+      cv->drawEllipse(ox + aimX, oy + aimY, NUKE_R * 2, NUKE_R * 2);
+      cv->drawEllipse(ox + aimX, oy + aimY, 14, 14);
+      cv->drawLine(ox + aimX - NUKE_R, oy + aimY, ox + aimX - 4, oy + aimY); cv->drawLine(ox + aimX + 4, oy + aimY, ox + aimX + NUKE_R, oy + aimY);
+      cv->drawLine(ox + aimX, oy + aimY - NUKE_R, ox + aimX, oy + aimY - 4); cv->drawLine(ox + aimX, oy + aimY + 4, ox + aimX, oy + aimY + NUKE_R);
+    }
+    if (nkT) {                                          // the missile: up in an arc and down on the target
+      auto at = [&](int f, int & mx, int & my) { mx = nkX0 + (nkX1 - nkX0) * f / NK_FLY; my = nkY0 + (nkY1 - nkY0) * f / NK_FLY - 40 * 4 * f * (NK_FLY - f) / (NK_FLY * NK_FLY); };
+      int f = NK_FLY - nkT, mx, my, tx, ty;
+      at(f, mx, my); at(imax(0, f - 3), tx, ty);
+      cv->setPenColor(T.shadow); cv->drawLine(ox + tx, oy + ty, ox + mx, oy + my);        // smoke trail
+      cv->setBrushColor(T.text); cv->fillEllipse(ox + mx, oy + my, 6, 6);
+      cv->setPenColor(T.accent); cv->drawEllipse(ox + mx, oy + my, 9, 9);
+      cv->drawLine(ox + nkX1 - 6, oy + nkY1, ox + nkX1 + 6, oy + nkY1); cv->drawLine(ox + nkX1, oy + nkY1 - 6, ox + nkX1, oy + nkY1 + 6);
+    }
+    if (boomT) {
+      int f = NK_BOOM - boomT, cx = ox + boomX, cy = oy + boomY;
+      if (f < 6) {                                      // the flash: a fireball spreading out
+        int r = NUKE_R * (f + 1) / 6;
+        cv->setBrushColor(f & 1 ? T.win : T.accent); cv->fillEllipse(cx, cy, r * 2, r * 2);
+        cv->setPenColor(T.text); cv->drawEllipse(cx, cy, r * 2, r * 2);
+      } else {                                          // the mushroom cloud rising
+        int rise = imin(60, (f - 6) * 4), cw = 30 + imin(30, (f - 6) * 2);
+        cv->setBrushColor(T.shadow); cv->fillEllipse(cx, cy, NUKE_R * 2, 20);                  // scorched ground
+        cv->setBrushColor(T.face);  cv->fillRectangle(cx - 6, cy - rise, cx + 6, cy);          // the stem
+        cv->setPenColor(T.text); cv->drawLine(cx - 6, cy - rise, cx - 6, cy); cv->drawLine(cx + 6, cy - rise, cx + 6, cy);
+        cv->setBrushColor(T.accent); cv->fillEllipse(cx, cy - rise, cw * 2, cw);               // the cap
+        cv->setBrushColor(T.win); cv->fillEllipse(cx, cy - rise - cw / 4, cw, cw / 3);
+        cv->setPenColor(T.text); cv->drawEllipse(cx, cy - rise, cw * 2, cw);
+        cv->setBrushColor(T.face); cv->fillEllipse(cx, cy - rise / 3, 26, 8);                  // a ring round the stem
+        cv->drawEllipse(cx, cy - rise / 3, 26, 8);
+      }
+    }
+  }
+  // ---- what you see of the fighting: arrows in flight, sword swings, tower bullets (a short while each)
+  enum FxKind : uint8_t { FX_ARROW, FX_SWORD, FX_BULLET };
+  struct Fx { uint8_t kind, t, len; int16_t x0, y0, x1, y1; };
+  static const int NFX = 16;
+  Fx fx[NFX] = {};
+  Rect fxRect(const Fx & f) const { return Rect(imin(f.x0, f.x1) - 14, imin(f.y0, f.y1) - 14, imax(f.x0, f.x1) + 14, imax(f.y0, f.y1) + 14); }
+  void addFx(int kind, int x0, int y0, int x1, int y1, int len) {
+    int k = 0;
+    for (int i = 0; i < NFX; ++i) { if (!fx[i].t) { k = i; break; } if (fx[i].t < fx[k].t) k = i; }
+    if (fx[k].t) dirty(fxRect(fx[k]));
+    fx[k] = { (uint8_t)kind, (uint8_t)len, (uint8_t)len, (int16_t)x0, (int16_t)y0, (int16_t)x1, (int16_t)y1 };
+    dirty(fxRect(fx[k]));
+  }
+  void fxTick() { for (int i = 0; i < NFX; ++i) if (fx[i].t) { dirty(fxRect(fx[i])); --fx[i].t; } }
+  void paintFx(Canvas * cv, int ox, int oy) {
+    for (int i = 0; i < NFX; ++i) if (fx[i].t) {
+      const Fx & f = fx[i];
+      float p = (float)(f.len - f.t + 1) / f.len, dx = f.x1 - f.x0, dy = f.y1 - f.y0, d = sqrtf(dx * dx + dy * dy);
+      float ux = d > 0 ? dx / d : 1, uy = d > 0 ? dy / d : 0;
+      if (f.kind == FX_ARROW) {                         // a shaft with a head, flying from archer to target
+        int hx = ox + f.x0 + (int)(dx * p), hy = oy + f.y0 + (int)(dy * p);
+        int tx = hx - (int)(ux * 9), ty = hy - (int)(uy * 9);
+        cv->setPenColor(T.text); cv->drawLine(tx, ty, hx, hy);
+        cv->drawLine(hx, hy, hx - (int)(ux * 3 - uy * 3), hy - (int)(uy * 3 + ux * 3));
+        cv->drawLine(hx, hy, hx - (int)(ux * 3 + uy * 3), hy - (int)(uy * 3 - ux * 3));
+        cv->setPenColor(T.accent); cv->drawLine(tx, ty, tx - (int)(ux * 2 - uy * 2), ty - (int)(uy * 2 + ux * 2));
+      } else if (f.kind == FX_SWORD) {                  // a blade swinging through toward the target
+        float a = atan2f(dy, dx) + (p - 0.5f) * 1.8f, ca = cosf(a), sa = sinf(a);
+        int bx = ox + f.x0 + (int)(ca * 5), by = oy + f.y0 + (int)(sa * 5), ex = ox + f.x0 + (int)(ca * 15), ey = oy + f.y0 + (int)(sa * 15);
+        cv->setPenColor(T.text); cv->drawLine(bx, by, ex, ey); cv->drawLine(bx + (int)(-sa), by + (int)(ca), ex + (int)(-sa), ey + (int)(ca));
+        cv->setPenColor(T.accent); cv->drawLine(bx - (int)(sa * 3), by + (int)(ca * 3), bx + (int)(sa * 3), by - (int)(ca * 3));   // the guard
+      } else {                                          // tower bullets: a quick tracer and a puff where it hits
+        int hx = ox + f.x0 + (int)(dx * p), hy = oy + f.y0 + (int)(dy * p);
+        cv->setPenColor(T.accent); cv->drawLine(hx - (int)(ux * 7), hy - (int)(uy * 7), hx, hy);
+        cv->setBrushColor(T.text); cv->fillRectangle(hx - 1, hy - 1, hx + 1, hy + 1);
+        if (f.t == 1) { cv->setPenColor(T.text); cv->drawEllipse(ox + f.x1, oy + f.y1, 7, 7); }
+      }
+    }
   }
   struct Btn { Rect r; int what; };                       // the panel's buttons this frame
   Btn btns[6]; int nbtn = 0;
@@ -91,7 +197,7 @@ public:
       level = h.level < 0 || h.level > 2 ? 1 : h.level;
       gold[0] = h.gold[0]; gold[1] = h.gold[1]; wood[0] = h.wood[0]; wood[1] = h.wood[1];
       ticks = h.ticks; kills = h.kills; raidAt = h.raidAt; wave = h.wave; aiTick = h.aiTick; wildAt = h.wildAt; wildN = h.wildN;
-      over = false; placing = -1; dragging = false; panelSig = -1;
+      over = false; placing = -1; dragging = false; panelSig = -1; nukeAim = -1; nkT = 0; boomT = 0; memset(fx, 0, sizeof(fx));
       for (int i = 0; i < NU; ++i) { u[i].sel = 0; if (u[i].type >= NUT) u[i].alive = false; }
       for (int i = 0; i < NB; ++i) { b[i].sel = 0; if (b[i].type >= NBT) b[i].alive = false; }
       startTimer(100);
@@ -113,7 +219,7 @@ public:
     gold[1] = G1[level]; wood[1] = W1[level];
     ticks = 0; kills = 0; wave = 0; aiTick = 0; raidAt = RAID1[level];
     wildAt = 1500 + esp_random() % 900; wildN = 0;       // the first ogres: 2:30 to 4:00 in
-    over = false; placing = -1; dragging = false;
+    over = false; placing = -1; dragging = false; nukeAim = -1; nkT = 0; boomT = 0; memset(fx, 0, sizeof(fx));
     // forests: a belt across the middle with gaps, clumps by each base, a few loose trees
     for (int i = 0; i < 150; ++i) {
       int x = esp_random() % MW, y = esp_random() % MH;
@@ -342,6 +448,8 @@ public:
         if (centred && chebyshev(i, x0, y0, s, s) <= in.range) {
           if (!k.cool) {
             k.cool = in.cool;
+            int hx = k.tKind == 1 ? u[k.tIdx].x : x0 * TS + s * TS / 2, hy = k.tKind == 1 ? u[k.tIdx].y : y0 * TS + s * TS / 2;
+            if (in.range > 1) addFx(FX_ARROW, k.x, k.y, hx, hy, 4); else addFx(FX_SWORD, k.x, k.y, hx, hy, 4);
             if (k.tKind == 1) hurtUnit(k.tIdx, in.dmg, i); else hurtBld(k.tIdx, in.dmg);
           }
         } else {
@@ -426,7 +534,9 @@ public:
         if (d <= 5 && d < bd) { bd = d; best = j; }
       }
       if (best >= 0) {
-        shotFrom(i, best);                              // an arrow you can see
+        int sx = b[i].tx * TS + TS, sy = b[i].ty * TS + 4;          // bullets you can see
+        addFx(FX_BULLET, sx, sy, u[best].x, u[best].y, 3);
+        addFx(FX_BULLET, sx + 3, sy + 2, u[best].x + 2, u[best].y - 2, 2);
         hurtUnit(best, 10, -1); k.cool = 10;
       }
       return;
@@ -548,7 +658,9 @@ public:
     for (int i = 0; i < NB; ++i) if (b[i].alive) bThink(i);
     ai();
     wild();
-    if (shotT && !--shotT) dirty(Rect(imin(shotX0, shotX1), imin(shotY0, shotY1), imax(shotX0, shotX1), imax(shotY0, shotY1)));
+    if (nkT) { dirty(flyRect()); if (!--nkT) detonate(); }
+    if (boomT) { dirty(boomRect()); --boomT; }
+    fxTick();
     int sig = gold[0] * 7 + wood[0] * 13 + food(0) * 101 + foodCap(0) * 1009 + (ticks / 10) * 3 + (raidAt - ticks) / 10 * 17 + selSig();
     if (sig != panelSig) { panelSig = sig; dirty(Rect(FW, 0, FW + PW, FH)); }
     flushDirty();
@@ -648,7 +760,8 @@ public:
         cv->setPenColor(T.win); cv->drawText(&fabgl::FONT_5x7, px + 4, py - 9, c);
       }
     }
-    if (shotT) { cv->setPenColor(T.accent); cv->drawLine(ox + shotX0, oy + shotY0, ox + shotX1, oy + shotY1); }
+    paintNuke(cv, ox, oy);
+    paintFx(cv, ox, oy);
     if (dragging) {
       cv->setPenColor(T.accent);
       cv->drawRectangle(ox + imin(dx0, dx1), oy + imin(dy0, dy1), ox + imax(dx0, dx1), oy + imax(dy0, dy1));
@@ -727,6 +840,7 @@ public:
       snprintf(s, sizeof(s), "%d / %d", imax(0, k.hp), bi(k.type).hp); line(s);
       if (k.side == 0 && built(oneB)) {
         if (k.type == HALL) btn("Peasant 50g", 100 + PEASANT, gold[0] >= 50 && k.train < 0);
+        if (k.type == TOWER) btn("ICBM 1900g", 300, gold[0] >= NUKE_GOLD && !nkT && !boomT);
         if (k.type == BARRACKS) { btn("Footman 80g 10w", 100 + FOOTMAN, gold[0] >= 80 && wood[0] >= 10 && k.train < 0); btn("Archer 60g 30w", 100 + ARCHER, gold[0] >= 60 && wood[0] >= 30 && k.train < 0); }
         if (k.train >= 0) {
           int full = ui(k.train).time;
@@ -779,12 +893,23 @@ public:
       for (int k = 0; k < nbtn; ++k) if (btns[k].r.X1 - cr().X1 <= x && x <= btns[k].r.X2 - cr().X1 && btns[k].r.Y1 - cr().Y1 <= y && y <= btns[k].r.Y2 - cr().Y1) {
         int w = btns[k].what;
         if (w >= 200) { int t = w - 200; if (gold[0] >= bi(t).gold && wood[0] >= bi(t).wood) { placing = t; report("Click a clear spot for it - Esc cancels."); } else report("Not enough gold or wood yet."); }
+        else if (w == 300) {
+          if (gold[0] < NUKE_GOLD) report("An ICBM costs 1900 gold.");
+          else if (nkT || boomT) report("Wait for the last one to land.");
+          else for (int i = 0; i < NB; ++i) if (b[i].alive && b[i].sel && b[i].type == TOWER) { nukeAim = i; report("Aim the crosshair and click to fire - Esc cancels."); break; }
+        }
         else if (w >= 100) {
           for (int i = 0; i < NB; ++i) if (b[i].alive && b[i].sel) { if (!startTrain(i, w - 100)) report(b[i].train >= 0 ? "Already training - one at a time." : "Not enough gold or wood yet."); }
         }
         panelSig = -1; dirty(Rect(FW, 0, FW + PW, FH)); flushDirty();
         return;
       }
+      return;
+    }
+    if (nukeAim >= 0) {
+      if (btn == 2) { dirty(aimRect()); nukeAim = -1; report("Launch called off."); }
+      else launch(x, y);
+      panelSig = -1; dirty(Rect(FW, 0, FW + PW, FH)); flushDirty();
       return;
     }
     if (placing >= 0) {                               // put the building down: the nearest picked peasant goes
@@ -824,6 +949,12 @@ public:
     flushDirty();
   }
   void mouseMove(int x, int y) override {
+    if (nukeAim >= 0) {
+      dirty(aimRect());
+      aimX = imax(0, imin(FW - 1, x)); aimY = imax(0, imin(FH - 1, y));
+      dirty(aimRect()); flushDirty();
+      return;
+    }
     if (!dragging) return;
     int ox1 = imin(dx0, dx1), oy1 = imin(dy0, dy1), ox2 = imax(dx0, dx1), oy2 = imax(dy0, dy1);
     dirty(Rect(ox1, oy1, ox2, oy2));
@@ -850,7 +981,7 @@ public:
     Board::processEvent(e);
   }
   void key(uiKeyEventInfo const & k) override {
-    if (k.VK == VK_ESCAPE) { placing = -1; clearSel(); }
+    if (k.VK == VK_ESCAPE) { if (nukeAim >= 0) dirty(aimRect()); nukeAim = -1; placing = -1; clearSel(); }
     if ((k.VK == VK_c || k.VK == VK_C) && !over) { gold[0] += 1000; wood[0] += 1000; report("+1000 gold, +1000 wood"); }
     if (k.VK == VK_h || k.VK == VK_H) { clearSel(); for (int i = 0; i < NB; ++i) if (b[i].alive && b[i].side == 0 && b[i].type == HALL) { b[i].sel = 1; dirtyB(i); break; } }
     panelSig = -1; dirty(Rect(FW, 0, FW + PW, FH)); flushDirty();
