@@ -3807,7 +3807,7 @@ public:
     show(3, gSet.oledSleep, "ON", "OFF");
     set(note[3], gSet.oledSleep ? "The little screen goes off after 5 minutes. BOOT wakes it." : "Off: the little screen stays on.");
     show(4, gSet.oledOn, "ON", "OFF");
-    set(note[4], gSet.oledOn ? "The little screen on the board. Uses ~5 KB." : "Off: the little screen stays dark. Saves ~5 KB.");
+    set(note[4], gSet.oledOn ? "The little screen on the board. Uses ~5 KB." : "Off: dark till the next restart (it always starts on). Saves ~5 KB.");
     show(5, gSet.newsOn, "ON", "OFF");
     set(note[5], gSet.newsOn ? "Headlines take turns on the desktop panel." : "Off: no headlines on the desktop panel.");
     show(6, gSet.cpuGraph, "ON", "OFF");
