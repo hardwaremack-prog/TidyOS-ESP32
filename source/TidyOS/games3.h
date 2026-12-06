@@ -7,8 +7,9 @@
 // One screen, no scrolling: 30 x 22 tiles of 16 px, and a side panel. Units walk on a breadth-first-search
 // distance field (660 tiles: cheap), and don't block each other. Everything is a few KB.
 //
-// Mouse: click one of yours to pick it, drag a box to pick several, then click where to go - on the ground to
-// move, on a Skarn to attack, on gold or trees to gather (right-click works for orders too). The panel's
+// Mouse: click one of yours to pick it, drag a box to pick several. Right-click where to go - the ground to
+// move, a Skarn to attack, gold or trees to gather (a left-click on a Skarn, gold or trees does it too; a
+// left-click on open ground lets go of the pick and starts a new one). The panel's
 // buttons train and build. Keys: Esc lets go of the selection, H picks your town hall.
 
 class RealmBoard : public Board {
@@ -504,6 +505,15 @@ public:
       if (u[i].carry) { cv->setBrushColor(u[i].carry == 1 ? T.accent : T.shadow); cv->fillRectangle(px + 4, py + 3, px + 7, py + 6); }
       if (u[i].sel) { cv->setPenColor(T.accent); cv->drawRectangle(px - 8, py - 8, px + 8, py + 8); }
       if (u[i].hp < ui(u[i].type).hp || u[i].sel) hpBar(cv, px - 7, py - 10, 15, u[i].hp, ui(u[i].type).hp);
+      // several on the same spot: a small count in the corner, drawn on the top one (the last drawn), so a stack
+      // doesn't look like a single unit
+      int n = 1; bool top = true;
+      for (int j = 0; j < NU; ++j) if (j != i && u[j].alive && abs(u[j].x - u[i].x) < 5 && abs(u[j].y - u[i].y) < 5) { ++n; if (j > i) top = false; }
+      if (n > 1 && top) {
+        char c[4]; snprintf(c, sizeof(c), "%d", n > 9 ? 9 : n);
+        cv->setBrushColor(T.accent); cv->fillRectangle(px + 3, py - 10, px + 9, py - 2);
+        cv->setPenColor(T.win); cv->drawText(&fabgl::FONT_5x7, px + 4, py - 9, c);
+      }
     }
     if (dragging) {
       cv->setPenColor(T.accent);
@@ -660,9 +670,14 @@ public:
     }
     int e = unitAt(x, y), bb = bldAt(x, y);
     bool mine = (e >= 0 && u[e].side == 0);
-    if (btn == 2 || (anySel() && !mine && !(bb >= 0 && b[bb].side == 0 && built(bb)))) { command(x, y); flushDirty(); return; }
+    // left-click on something to act on (a Skarn, gold, trees, a half-built building) gives the order; on
+    // open ground it lets go and starts a new pick (drag a box). Right-click orders anywhere, ground too.
+    int tx = x / TS, ty = y / TS;
+    bool target = (e >= 0 && u[e].side == 1) || (bb >= 0 && b[bb].side == 1) || (bb >= 0 && b[bb].side == 0 && !built(bb))
+                  || (inMap(tx, ty) && (map[ty][tx] == MINE || map[ty][tx] == TREE));
+    if (btn == 2 || (anySel() && !mine && target)) { command(x, y); flushDirty(); return; }
     clearSel();
-    if (mine) u[e].sel = 1, dirtyU(e);
+    if (mine) { u[e].sel = 1; dirtyU(e); report("Right-click where it should go."); }
     else if (bb >= 0) b[bb].sel = 1, dirtyB(bb);
     dragging = true; dx0 = dx1 = x; dy0 = dy1 = y;
     panelSig = -1; dirty(Rect(FW, 0, FW + PW, FH));
@@ -683,6 +698,7 @@ public:
       if (x2 - x1 > 4 || y2 - y1 > 4) {               // a box: everyone of yours inside it
         clearSel();
         for (int i = 0; i < NU; ++i) if (u[i].alive && u[i].side == 0 && u[i].x >= x1 && u[i].x <= x2 && u[i].y >= y1 && u[i].y <= y2) { u[i].sel = 1; dirtyU(i); }
+        if (anySel()) report("Right-click where they should go.");
       }
       dirty(Rect(x1, y1, x2, y2));
       panelSig = -1; dirty(Rect(FW, 0, FW + PW, FH));
