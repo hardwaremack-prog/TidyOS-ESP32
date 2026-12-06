@@ -82,6 +82,8 @@ struct Ditherer {
   }
   uint8_t px(int x, int y, int r, int g, int b) const {
     static const int8_t B4[4][4] = { { 0, 8, 2, 10 }, { 12, 4, 14, 6 }, { 3, 11, 1, 9 }, { 15, 7, 13, 5 } };
+    // a colour the screen has (white paper, black ink) is used as it is, with no dots
+    for (int i = 0; i < n; ++i) if (abs(r - pr[i]) < 12 && abs(g - pg[i]) < 12 && abs(b - pb[i]) < 12) return out[i];
     int d = (2 * B4[y & 3][x & 3] - 15) * (n <= 2 ? 8 : 3);   // -120..+120 (pure white stays white, black black)
     r += d; g += d; b += d;
     int best = 0; long bd = 1L << 30;
@@ -111,6 +113,14 @@ static void pvHeader(FILE * out, int w, int h)
   fwrite(pal, 1, 16, out);
 }
 static const int PV_HEAD = 22;
+// the cache file, written through a 2 KB buffer: the flash is slow at many small writes (a row is ~120 bytes)
+static FILE * pvOpenOut()
+{
+  static char buf[2048];
+  FILE * f = fopen(pvCache().c_str(), "wb");
+  if (f) setvbuf(f, buf, _IOFBF, sizeof(buf));
+  return f;
+}
 static int pvRowBytes(int w, int bpp) { return (w * bpp + 7) / 8; }
 static void pvRows(FILE * out, const uint8_t * px, int w, int rows)
 {
@@ -178,6 +188,8 @@ static std::string pvDecode(const std::string & path, int & outW, int & outH, in
 {
   remove(pvCache().c_str());                          // (its room counts as free for the new one)
   FILE * f = fopen(path.c_str(), "rb");
+  static char inBuf[2048];                            // (read in 2 KB pieces: the flash is slow at small reads)
+  if (f) setvbuf(f, inBuf, _IOFBF, sizeof(inBuf));
   if (!f) return "Can't open that file.";
   std::string err;
   const char * e = fileExt(path.c_str());
@@ -196,7 +208,7 @@ static std::string pvDecode(const std::string & path, int & outW, int & outH, in
       err = pvRoom(j.w, j.h);
       if (err.empty()) {
       j.stripe = (uint8_t *)malloc((size_t)j.w * 16 + 16);
-      j.out = fopen(pvCache().c_str(), "wb");
+      j.out = pvOpenOut();
       if (!j.stripe || !j.out) err = !j.stripe ? "Not enough memory to open this picture." : "Can't write the picture cache.";
       else {
         pvHeader(j.out, j.w, j.h);
@@ -222,7 +234,7 @@ static std::string pvDecode(const std::string & path, int & outW, int & outH, in
       roomErr = pvRoom(ow, oh);
       if (!roomErr.empty()) return false;
       line = (uint8_t *)malloc(ow);
-      out = fopen(pvCache().c_str(), "wb");
+      out = pvOpenOut();
       if (!line || !out) return false;
       pvHeader(out, ow, oh);
       return true;
@@ -261,7 +273,7 @@ static std::string pvDecode(const std::string & path, int & outW, int & outH, in
         err = pvRoom(ow, oh);
         uint8_t * row = err.empty() ? (uint8_t *)malloc(rowBytes) : nullptr;
         uint8_t * line = err.empty() ? (uint8_t *)malloc(ow) : nullptr;
-        FILE * out = err.empty() ? fopen(pvCache().c_str(), "wb") : nullptr;
+        FILE * out = err.empty() ? pvOpenOut() : nullptr;
         if (!err.empty()) ;
         else if (!row || !line || !out) err = !out && row && line ? "Can't write the picture cache." : "Not enough memory to open this picture.";
         else {
