@@ -72,7 +72,9 @@ jobs:
           E=.pio/build/nodemcu-32s-html5/firmware.elf
           $B/xtensa-esp32-elf-size -A $E | egrep 'dram0|iram0|flash|bss|data|Total'
           echo "=== biggest RAM (.bss/.data) symbols ==="
-          $B/xtensa-esp32-elf-nm -S -C --size-sort $E | egrep ' [bBdD] ' | tail -45
+          $B/xtensa-esp32-elf-nm -S -C --size-sort $E | egrep '^3ff' | tail -60 | cut -c1-120
+          echo "=== total RAM by source file (static) ==="
+          $B/xtensa-esp32-elf-nm -S -l $E 2>/dev/null | egrep '^3ff' | awk '{n=strtonum("0x"$2); f=$NF; sub(/:.*/,"",f); sub(/.*\//,"",f); t[f]+=n} END{for(k in t) print t[k], k}' | sort -n | tail -25
           echo "=== biggest flash symbols ==="
           $B/xtensa-esp32-elf-nm -S -C --size-sort $E | egrep ' [rR] ' | tail -15
           ls -l .pio/build/nodemcu-32s-html5/firmware.bin
