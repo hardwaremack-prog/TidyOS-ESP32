@@ -39,6 +39,7 @@ class RealmBoard : public Board {
   Bld b[NB];
   uint8_t map[MH][MW], occ[MH][MW], res[MH][MW];        // tiles; building index + 1; wood / gold left (x10)
   uint8_t dist[MH][MW];
+  uint16_t fq[MW * MH];                                   // the search queue (part of the game, not kept when it's closed)
   int gold[2], wood[2], ticks = 0, kills = 0, raidAt = 0, wave = 0, aiTick = 0;
   bool over = false;
   int placing = -1;                                       // a building waiting to be placed (from the panel)
@@ -122,7 +123,7 @@ public:
   // ---- getting about: a distance field from the goal (all tiles next to a footprint, or one tile)
   void field(int x0, int y0, int w, int h, bool adjacent) {
     memset(dist, 255, sizeof(dist));
-    static uint16_t q[MW * MH];
+    uint16_t * q = fq;
     int qh = 0, qt = 0;
     auto push = [&](int x, int y) { if (inMap(x, y) && dist[y][x] == 255 && walk(x, y)) { dist[y][x] = 0; q[qt++] = y * MW + x; } };
     if (adjacent) { for (int y = y0 - 1; y <= y0 + h; ++y) for (int x = x0 - 1; x <= x0 + w; ++x) if (x < x0 || x >= x0 + w || y < y0 || y >= y0 + h) push(x, y); }
