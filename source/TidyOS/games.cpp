@@ -1160,6 +1160,14 @@ public:
     nb->onClick = [this]() {
       board->paused = false;
       if (pauseBtn) { pauseBtn->setText("Pause"); pauseBtn->repaint(); }
+      if (idx == 3) {                                  // Realm's Hold: how tough should the Skarn be?
+        auto r = gApp->messageBox("Realm's Hold - new game", "How tough should the Skarn Clan be?", "Easy", "Medium", "Hard", uiMessageBoxIcon::Question);
+        auto rb = (RealmBoard*)board;
+        if (r == uiMessageBoxResult::Button1) rb->level = 0;
+        else if (r == uiMessageBoxResult::Button2) rb->level = 1;
+        else if (r == uiMessageBoxResult::Button3) rb->level = 2;
+        else { gApp->setFocusedWindow(board); return; }      // closed the box: carry on with this game
+      }
       board->newGame(); gApp->setFocusedWindow(board);
     };
     board->newGame();

@@ -15,7 +15,7 @@
 class RealmBoard : public Board {
   static const int TS = 16, MW = 30, MH = 22, FW = MW * TS, FH = MH * TS, PW = 120;
   enum Tile : uint8_t { GRASS = 0, TREE = 1, MINE = 2, ROCK = 3 };
-  enum UType : uint8_t { PEASANT, FOOTMAN, ARCHER, PEON, GRUNT, TROLL, NUT };
+  enum UType : uint8_t { PEASANT, FOOTMAN, ARCHER, PEON, GRUNT, TROLL, OGRE, NUT };
   enum BType : uint8_t { HALL, FARM, BARRACKS, TOWER, NBT };
   enum State : uint8_t { IDLE, MOVE, ATTACK, GATHER, MINING, RETURNING, BUILDGO, BUILDING };
   struct UInfo { const char * name; char letter; int hp, dmg, range, cool, gold, wood, time; };
@@ -24,7 +24,8 @@ class RealmBoard : public Board {
     static const UInfo U[NUT] = {
       { "Peasant", 'P', 30, 2, 1, 12, 50, 0, 60 },  { "Footman", 'F', 60, 6, 1, 10, 80, 10, 90 },
       { "Archer", 'A', 40, 5, 4, 14, 60, 30, 90 },  { "Peon", 'p', 30, 2, 1, 12, 50, 0, 60 },
-      { "Grunt", 'G', 70, 7, 1, 11, 80, 10, 90 },   { "Troll", 'T', 40, 6, 4, 15, 60, 30, 90 } };
+      { "Grunt", 'G', 70, 7, 1, 11, 80, 10, 90 },   { "Troll", 'T', 40, 6, 4, 15, 60, 30, 90 },
+      { "Ogre", 'O', 110, 9, 1, 13, 0, 0, 0 } };      // the wild ones (side 2): they fight everybody
     return U[t];
   }
   static const BInfo & bi(int t) {
@@ -41,7 +42,10 @@ class RealmBoard : public Board {
   uint8_t map[MH][MW], occ[MH][MW], res[MH][MW];        // tiles; building index + 1; wood / gold left (x10)
   uint8_t dist[MH][MW];
   uint16_t fq[MW * MH];                                   // the search queue (part of the game, not kept when it's closed)
-  int gold[2], wood[2], ticks = 0, kills = 0, raidAt = 0, wave = 0, aiTick = 0;
+public:
+  int level = 1;                                      // the Skarn: 0 easy, 1 medium, 2 hard (New game asks)
+private:
+  int gold[2], wood[2], ticks = 0, kills = 0, raidAt = 0, wave = 0, aiTick = 0, wildAt = 0, wildN = 0;
   bool over = false;
   int placing = -1;                                       // a building waiting to be placed (from the panel)
   bool dragging = false; int dx0 = 0, dy0 = 0, dx1 = 0, dy1 = 0;
@@ -58,8 +62,12 @@ public:
   void newGame() override {
     memset(u, 0, sizeof(u)); memset(b, 0, sizeof(b)); memset(occ, 0, sizeof(occ)); memset(res, 0, sizeof(res));
     memset(map, GRASS, sizeof(map));
-    gold[0] = 200; wood[0] = 100;   // (you start with a hall, a farm and two peasants, like them) gold[1] = 300; wood[1] = 150;
-    ticks = 0; kills = 0; wave = 0; aiTick = 0; raidAt = 1800; over = false; placing = -1; dragging = false;
+    gold[0] = 200; wood[0] = 100;   // (you start with a hall, a farm, barracks and two peasants, like them)
+    // the Skarn by difficulty (0 easy, 1 medium, 2 hard): what they start with, and when the first raid comes
+    static const int G1[3] = { 150, 300, 500 }, W1[3] = { 80, 150, 250 }, RAID1[3] = { 2700, 1800, 1200 };
+    gold[1] = G1[level]; wood[1] = W1[level];
+    ticks = 0; kills = 0; wave = 0; aiTick = 0; raidAt = RAID1[level];
+    wildAt = 1500 + esp_random() % 900; wildN = 0;       // the first ogres: 2:30 to 4:00 in over = false; placing = -1; dragging = false;
     // forests: a belt across the middle with gaps, clumps by each base, a few loose trees
     for (int i = 0; i < 150; ++i) {
       int x = esp_random() % MW, y = esp_random() % MH;
@@ -84,7 +92,7 @@ public:
     addBld(BARRACKS, 1, 22, 6, true);
     addBld(FARM, 1, 27, 7, true);
     for (int i = 0; i < 2; ++i) addUnit(PEASANT, 0, 6 + i, 16);
-    for (int i = 0; i < 3; ++i) addUnit(PEON, 1, 23 + i, 5);
+    for (int i = 0; i < (level == 2 ? 4 : 3); ++i) addUnit(PEON, 1, 23 + i, 5);
     for (int i = 0; i < NU; ++i) if (u[i].alive && u[i].side == 1) orderGatherNearest(i, MINE);
     panelSig = -1;
     startTimer(100);
@@ -207,7 +215,7 @@ public:
     k.hp -= d; dirtyU(i);
     if (k.hp <= 0) {
       k.alive = false;
-      if (k.side == 1) ++kills;
+      if (k.side) ++kills;
       dirtyU(i);
       return;
     }
@@ -310,7 +318,12 @@ public:
         if (--k.timer) break;
         if (!res[k.ry][k.rx]) { orderGatherNearest(i, TREE); break; }
         k.carry = map[k.ry][k.rx] == MINE ? 1 : 2; k.carryAmt = 10;
-        if (k.carry == 1) { if (--res[k.ry][k.rx] == 0) for (int y = 0; y < MH; ++y) for (int x = 0; x < MW; ++x) if (map[y][x] == MINE && abs(x - k.rx) < 2 && abs(y - k.ry) < 2) res[y][x] = 0; }
+        if (k.carry == 1) {                             // a mine's four tiles share one pile of gold
+          int mx = k.rx - (k.rx > 0 && map[k.ry][k.rx - 1] == MINE), my = k.ry - (k.ry > 0 && map[k.ry - 1][k.rx] == MINE);
+          uint8_t left = res[k.ry][k.rx] - 1;
+          for (int y = my; y < my + 2; ++y) for (int x = mx; x < mx + 2; ++x) if (inMap(x, y) && map[y][x] == MINE) res[y][x] = left;
+          dirty(Rect(mx * TS, my * TS, mx * TS + 2 * TS - 1, my * TS + 2 * TS - 1));
+        }
         else if (--res[k.ry][k.rx] == 0) { map[k.ry][k.rx] = GRASS; dirtyTile(k.rx, k.ry); }
         k.state = RETURNING; k.nx = -1; dirtyU(i);
         break;
@@ -396,12 +409,12 @@ public:
   // ---- the Skarn: gather, train, and raid every so often, a little bigger each time
   void ai() {
     if (++aiTick % 10) return;
-    gold[1] += 2;                                       // a little help: they don't build up like you do
+    gold[1] += level == 0 ? 1 : level == 1 ? 2 : 4;      // a little help: they don't build up like you do
     int peons = 0, army = 0;
     for (int i = 0; i < NU; ++i) if (u[i].alive && u[i].side == 1) { if (isWorker(u[i].type)) { ++peons; if (u[i].state == IDLE) orderGatherNearest(i, (i & 1) ? TREE : MINE); } else ++army; }
     for (int i = 0; i < NB; ++i) if (b[i].alive && b[i].side == 1 && built(i)) {
       if (b[i].type == HALL && peons < 5) startTrain(i, PEON);
-      if (b[i].type == BARRACKS) startTrain(i, (aiTick / 10) % 3 == 0 ? TROLL : GRUNT);
+      if (b[i].type == BARRACKS && (level > 0 || (aiTick / 10) % 2 == 0)) startTrain(i, (aiTick / 10) % 3 == 0 ? TROLL : GRUNT);
     }
     if (food(1) >= foodCap(1) - 1 && gold[1] >= 60 && wood[1] >= 30) {                 // more farms
       for (int t = 0; t < 30; ++t) {
@@ -413,12 +426,40 @@ public:
     }
     if (ticks >= raidAt) {                              // a raid: every soldier goes for your nearest building
       ++wave;
-      raidAt = ticks + 1100 - imin(500, wave * 60);
+      raidAt = ticks + (level == 0 ? 1500 : level == 1 ? 1100 : 850) - imin(level == 0 ? 400 : 500, wave * 60);
       int target = -1, bd = 1 << 30;
       for (int i = 0; i < NB; ++i) if (b[i].alive && b[i].side == 0) { int d = (b[i].tx - 25) * (b[i].tx - 25) + (b[i].ty - 2) * (b[i].ty - 2); if (d < bd) { bd = d; target = i; } }
       int sent = 0;
       if (target >= 0) for (int i = 0; i < NU; ++i) if (u[i].alive && u[i].side == 1 && !isWorker(u[i].type)) { orderAttack(i, 2, target); u[i].ordered = true; ++sent; }
       if (sent) report(wave == 1 ? "The Skarn are coming! Defend the town hall." : "Another Skarn raid is on its way!");
+    }
+  }
+
+  // ---- the wild ones: now and then ogres come out of a corner of the map and go for whatever is nearest,
+  // yours or the Skarn's - people and buildings alike
+  void wild() {
+    if (ticks >= wildAt) {
+      ++wildN;
+      wildAt = ticks + (level == 0 ? 2400 : level == 1 ? 1900 : 1500) + esp_random() % 600;
+      int n = imin(4, 1 + wildN / 2 + (level == 2 ? 1 : 0)), made = 0;
+      bool west = esp_random() & 1;                     // top-left or bottom-right corner (between the bases)
+      for (int t = 0; t < 60 && made < n; ++t) {
+        int x = west ? esp_random() % 5 : MW - 1 - esp_random() % 5, y = west ? esp_random() % 5 : MH - 1 - esp_random() % 5;
+        if (walk(x, y) && addUnit(OGRE, 2, x, y) >= 0) ++made;
+      }
+      if (made) report(made == 1 ? "An ogre has come out of the wilds - it attacks everyone!" : "Ogres have come out of the wilds - they attack everyone!");
+    }
+    if (ticks % 10) return;
+    for (int i = 0; i < NU; ++i) if (u[i].alive && u[i].side == 2 && u[i].state == ATTACK && u[i].tKind == 2) {
+      // on its way to a building: someone close by gets it first
+      int tx = u[i].x / TS, ty = u[i].y / TS;
+      for (int j = 0; j < NU; ++j) if (u[j].alive && u[j].side != 2 && abs(u[j].x / TS - tx) <= 2 && abs(u[j].y / TS - ty) <= 2) { orderAttack(i, 1, j); break; }
+    }
+    for (int i = 0; i < NU; ++i) if (u[i].alive && u[i].side == 2 && u[i].state == IDLE) {
+      // nearest building of either side (its people come to it, and the ogre fights them on the way)
+      int tx = u[i].x / TS, ty = u[i].y / TS, best = -1, bd = 1 << 30;
+      for (int j = 0; j < NB; ++j) if (b[j].alive) { int ax = b[j].tx - tx, ay = b[j].ty - ty, d = ax * ax + ay * ay; if (d < bd) { bd = d; best = j; } }
+      if (best >= 0) { orderAttack(i, 2, best); u[i].ordered = false; }
     }
   }
 
@@ -428,6 +469,7 @@ public:
     for (int i = 0; i < NU; ++i) if (u[i].alive) think(i);
     for (int i = 0; i < NB; ++i) if (b[i].alive) bThink(i);
     ai();
+    wild();
     int sig = gold[0] * 7 + wood[0] * 13 + food(0) * 101 + foodCap(0) * 1009 + (ticks / 10) * 3 + (raidAt - ticks) / 10 * 17 + selSig();
     if (sig != panelSig) { panelSig = sig; dirty(Rect(FW, 0, FW + PW, FH)); }
     flushDirty();
@@ -464,6 +506,13 @@ public:
       if (map[y][x] != MINE || (x > 0 && map[y][x - 1] == MINE) || (y > 0 && map[y - 1][x] == MINE)) continue;
       int px = ox + x * TS, py = oy + y * TS;
       drawMine(cv, px, py, res[y][x] != 0);
+      if (res[y][x]) {                                  // gold left, on a little sign at the top
+        char g[8]; snprintf(g, sizeof(g), "%d", res[y][x] * 10);
+        int tw = cv->textExtent(&fabgl::FONT_5x7, g);
+        cv->setBrushColor(T.win); cv->fillRectangle(px + 16 - tw / 2 - 2, py, px + 16 + (tw + 1) / 2 + 1, py + 8);
+        cv->setPenColor(T.text); cv->drawRectangle(px + 16 - tw / 2 - 2, py, px + 16 + (tw + 1) / 2 + 1, py + 8);
+        cv->drawText(&fabgl::FONT_5x7, px + 16 - tw / 2, py + 1, g);
+      }
     }
     // mine outlines/labels that start off-clip are covered by the tile loop above for each tile; buildings:
     for (int i = 0; i < NB; ++i) if (b[i].alive) {
@@ -493,7 +542,12 @@ public:
       int px = ox + u[i].x, py = oy + u[i].y;
       if (!clip.intersects(Rect(px - 9, py - 11, px + 9, py + 9))) continue;
       char t[2] = { ui(u[i].type).letter, 0 };
-      if (u[i].side == 0) {
+      if (u[i].side == 2) {                             // an ogre: a big dark blob with a spiky outline
+        cv->setBrushColor(T.text); cv->fillEllipse(px, py, 15, 15);
+        cv->setPenColor(T.accent); cv->drawEllipse(px, py, 15, 15);
+        cv->drawLine(px - 7, py - 7, px - 4, py - 4); cv->drawLine(px + 7, py - 7, px + 4, py - 4);
+        cv->setPenColor(T.win);
+      } else if (u[i].side == 0) {
         cv->setBrushColor(T.win); cv->fillEllipse(px, py, 13, 13);
         cv->setPenColor(T.accent); cv->drawEllipse(px, py, 13, 13);
         cv->setBrushColor(T.win);
@@ -569,7 +623,7 @@ public:
     snprintf(s, sizeof(s), "Food %d / %d", food(0), foodCap(0)); line(s);
     int sec = ticks / 10; snprintf(s, sizeof(s), "Time %d:%02d", sec / 60, sec % 60); line(s);
     int left = imax(0, (raidAt - ticks) / 10);
-    if (wave == 0 || left > 0) { snprintf(s, sizeof(s), "Raid in %d:%02d", left / 60, left % 60); line(s); } else line("Raid coming!");
+    if (wave == 0 || left > 0) { snprintf(s, sizeof(s), "Raid in %d:%02d", left / 60, left % 60); line(s); } else line("Raid coming!"); line(level == 0 ? "Skarn: easy" : level == 1 ? "Skarn: medium" : "Skarn: hard");
     snprintf(s, sizeof(s), "Skarn slain %d", kills); line(s);
     cv->setPenColor(T.shadow); cv->drawLine(x + 4, ty + 2, x + PW - 6, ty + 2); ty += 6;
     cv->setPenColor(T.text);
@@ -627,7 +681,7 @@ public:
     int e = unitAt(x, y), bb = bldAt(x, y);
     int n = 0;
     for (int i = 0; i < NU; ++i) if (u[i].alive && u[i].sel && u[i].side == 0) {
-      if (e >= 0 && u[e].side == 1) orderAttack(i, 1, e);
+      if (e >= 0 && u[e].side != 0) orderAttack(i, 1, e);
       else if (bb >= 0 && b[bb].side == 1) orderAttack(i, 2, bb);
       else if ((map[ty][tx] == MINE || map[ty][tx] == TREE) && isWorker(u[i].type)) orderGather(i, tx, ty);
       else if (bb >= 0 && b[bb].side == 0 && !built(bb) && isWorker(u[i].type)) { u[i].state = BUILDING; u[i].tIdx = bb; }
@@ -673,7 +727,7 @@ public:
     // left-click on something to act on (a Skarn, gold, trees, a half-built building) gives the order; on
     // open ground it lets go and starts a new pick (drag a box). Right-click orders anywhere, ground too.
     int tx = x / TS, ty = y / TS;
-    bool target = (e >= 0 && u[e].side == 1) || (bb >= 0 && b[bb].side == 1) || (bb >= 0 && b[bb].side == 0 && !built(bb))
+    bool target = (e >= 0 && u[e].side != 0) || (bb >= 0 && b[bb].side == 1) || (bb >= 0 && b[bb].side == 0 && !built(bb))
                   || (inMap(tx, ty) && (map[ty][tx] == MINE || map[ty][tx] == TREE));
     if (btn == 2 || (anySel() && !mine && target)) { command(x, y); flushDirty(); return; }
     clearSel();
