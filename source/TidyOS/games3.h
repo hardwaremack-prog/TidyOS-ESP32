@@ -460,9 +460,7 @@ public:
     for (int y = imax(0, ty1 - 1); y <= ty2; ++y) for (int x = imax(0, tx1 - 1); x <= tx2; ++x) {
       if (map[y][x] != MINE || (x > 0 && map[y][x - 1] == MINE) || (y > 0 && map[y - 1][x] == MINE)) continue;
       int px = ox + x * TS, py = oy + y * TS;
-      cv->setPenColor(T.text); cv->drawRectangle(px, py, px + 2 * TS - 1, py + 2 * TS - 1);
-      cv->setBrushColor(T.face);
-      cv->drawText(&FONT_std_16, px + 11, py + 7, res[y][x] ? "$" : "x");
+      drawMine(cv, px, py, res[y][x] != 0);
     }
     // mine outlines/labels that start off-clip are covered by the tile loop above for each tile; buildings:
     for (int i = 0; i < NB; ++i) if (b[i].alive) {
@@ -516,6 +514,29 @@ public:
       cv->drawRectangle(ox + FW / 2 - 110, oy + FH / 2 - 18, ox + FW / 2 + 110, oy + FH / 2 + 18);
       const char * m = alive(1) ? "Your hall has fallen" : "Victory!";
       cv->drawText(&FONT_std_16, ox + FW / 2 - cv->textExtent(&FONT_std_16, m) / 2, oy + FH / 2 - 8, m);
+    }
+  }
+  // a gold mine: a rocky hill with a timbered opening and gold at the door (boarded up once it's empty)
+  void drawMine(Canvas * cv, int px, int py, bool full) {
+    cv->setBrushColor(T.win); cv->fillRectangle(px, py, px + 31, py + 31);
+    cv->setBrushColor(T.face);                         // the hill
+    for (int k = 0; k < 14; ++k) cv->fillRectangle(px + 14 - k, py + 4 + k * 2, px + 17 + k, py + 5 + k * 2);
+    cv->fillRectangle(px + 1, py + 30, px + 30, py + 31);
+    cv->setPenColor(T.text);
+    cv->drawLine(px + 1, py + 31, px + 14, py + 4); cv->drawLine(px + 14, py + 4, px + 17, py + 4); cv->drawLine(px + 17, py + 4, px + 30, py + 31);
+    cv->drawLine(px + 1, py + 31, px + 30, py + 31);
+    cv->drawLine(px + 8, py + 20, px + 11, py + 17); cv->drawLine(px + 21, py + 12, px + 24, py + 16);   // cracks in the rock
+    cv->setBrushColor(T.text);                          // the dark opening, with a timber frame
+    cv->fillRectangle(px + 12, py + 20, px + 19, py + 30);
+    cv->fillEllipse(px + 16, py + 20, 9, 7);
+    cv->setPenColor(T.shadow == T.text ? T.win : T.shadow);
+    cv->drawLine(px + 11, py + 19, px + 11, py + 30); cv->drawLine(px + 20, py + 19, px + 20, py + 30); cv->drawLine(px + 10, py + 18, px + 21, py + 18);
+    if (full) {                                         // gold nuggets by the door
+      cv->setBrushColor(T.accent);
+      cv->fillRectangle(px + 5, py + 27, px + 7, py + 29); cv->fillRectangle(px + 23, py + 26, px + 25, py + 28); cv->fillRectangle(px + 26, py + 28, px + 28, py + 30);
+      cv->setPenColor(T.win); cv->setPixel(px + 6, py + 27); cv->setPixel(px + 24, py + 26);
+    } else {                                            // boarded up
+      cv->setPenColor(T.win); cv->drawLine(px + 12, py + 22, px + 19, py + 29); cv->drawLine(px + 19, py + 22, px + 12, py + 29);
     }
   }
   bool alive(int side) { for (int i = 0; i < NB; ++i) if (b[i].alive && b[i].side == side && b[i].type == HALL) return true; return false; }
