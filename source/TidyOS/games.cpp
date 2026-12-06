@@ -1146,6 +1146,24 @@ public:
       };
       if (DrillBoard::haveSave()) { info->setText("You have a saved game - press Load game to carry on."); }
     }
+    if (i == 3) {                                   // Realm's Hold: Save game / Load game, the same way
+      auto rb = (RealmBoard *)board;
+      int bx = o.X + w - 2 * o.X - 6 - 2 * 92 - 4, by = y - 20 - 2;
+      gApp->resizeWindow(info, Size(imax(60, bx - infoX - 8), 18));
+      auto sv = S(new uiButton(this, "Save game", Point(bx, by), Size(92, 20)));
+      auto ld = S(new uiButton(this, "Load game", Point(bx + 96, by), Size(92, 20)));
+      sv->setFocusIndex(-1); ld->setFocusIndex(-1);
+      sv->onClick = [this, rb]() {
+        info->setText(rb->saveGame() ? "Game saved - Load game picks up from here." : "Couldn't save (game over, or storage full?)"); info->repaint();
+        gApp->setFocusedWindow(board);
+      };
+      ld->onClick = [this, rb]() {
+        board->paused = false;
+        if (pauseBtn) { pauseBtn->setText("Pause"); pauseBtn->repaint(); }
+        info->setText(!RealmBoard::haveSave() ? "No saved game yet - press Save game first." : rb->loadGame() ? "Saved game loaded." : "The saved game couldn't be read."); info->repaint();
+        gApp->setFocusedWindow(board);
+      };
+    }
     board->onScore = [this](int, const char * m) {
       if (m && *m) { info->setText(m); info->repaint(); }
       else if (idx == 0) {
@@ -1171,6 +1189,7 @@ public:
       board->newGame(); gApp->setFocusedWindow(board);
     };
     board->newGame();
+    if (i == 3 && RealmBoard::haveSave()) { info->setText("You have a saved game - press Load game to carry on."); info->repaint(); }
   }
 
   void processEvent(uiEvent * e) override {
