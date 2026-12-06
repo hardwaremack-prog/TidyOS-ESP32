@@ -41,6 +41,7 @@ class RealmBoard : public Board {
   uint8_t map[MH][MW], occ[MH][MW], res[MH][MW];        // tiles; building index + 1; wood / gold left (x10)
   uint8_t dist[MH][MW];
   uint16_t fq[MW * MH];                                   // the search queue (part of the game, not kept when it's closed)
+  int level = 1;                                      // the Skarn: 0 easy, 1 medium, 2 hard (New game asks)
   int gold[2], wood[2], ticks = 0, kills = 0, raidAt = 0, wave = 0, aiTick = 0;
   bool over = false;
   int placing = -1;                                       // a building waiting to be placed (from the panel)
@@ -58,8 +59,11 @@ public:
   void newGame() override {
     memset(u, 0, sizeof(u)); memset(b, 0, sizeof(b)); memset(occ, 0, sizeof(occ)); memset(res, 0, sizeof(res));
     memset(map, GRASS, sizeof(map));
-    gold[0] = 200; wood[0] = 100;   // (you start with a hall, a farm and two peasants, like them) gold[1] = 300; wood[1] = 150;
-    ticks = 0; kills = 0; wave = 0; aiTick = 0; raidAt = 1800; over = false; placing = -1; dragging = false;
+    gold[0] = 200; wood[0] = 100;   // (you start with a hall, a farm, barracks and two peasants, like them)
+    // the Skarn by difficulty (0 easy, 1 medium, 2 hard): what they start with, and when the first raid comes
+    static const int G1[3] = { 150, 300, 500 }, W1[3] = { 80, 150, 250 }, RAID1[3] = { 2700, 1800, 1200 };
+    gold[1] = G1[level]; wood[1] = W1[level];
+    ticks = 0; kills = 0; wave = 0; aiTick = 0; raidAt = RAID1[level]; over = false; placing = -1; dragging = false;
     // forests: a belt across the middle with gaps, clumps by each base, a few loose trees
     for (int i = 0; i < 150; ++i) {
       int x = esp_random() % MW, y = esp_random() % MH;
@@ -84,7 +88,7 @@ public:
     addBld(BARRACKS, 1, 22, 6, true);
     addBld(FARM, 1, 27, 7, true);
     for (int i = 0; i < 2; ++i) addUnit(PEASANT, 0, 6 + i, 16);
-    for (int i = 0; i < 3; ++i) addUnit(PEON, 1, 23 + i, 5);
+    for (int i = 0; i < (level == 2 ? 4 : 3); ++i) addUnit(PEON, 1, 23 + i, 5);
     for (int i = 0; i < NU; ++i) if (u[i].alive && u[i].side == 1) orderGatherNearest(i, MINE);
     panelSig = -1;
     startTimer(100);
@@ -396,12 +400,12 @@ public:
   // ---- the Skarn: gather, train, and raid every so often, a little bigger each time
   void ai() {
     if (++aiTick % 10) return;
-    gold[1] += 2;                                       // a little help: they don't build up like you do
+    gold[1] += level == 0 ? 1 : level == 1 ? 2 : 4;      // a little help: they don't build up like you do
     int peons = 0, army = 0;
     for (int i = 0; i < NU; ++i) if (u[i].alive && u[i].side == 1) { if (isWorker(u[i].type)) { ++peons; if (u[i].state == IDLE) orderGatherNearest(i, (i & 1) ? TREE : MINE); } else ++army; }
     for (int i = 0; i < NB; ++i) if (b[i].alive && b[i].side == 1 && built(i)) {
       if (b[i].type == HALL && peons < 5) startTrain(i, PEON);
-      if (b[i].type == BARRACKS) startTrain(i, (aiTick / 10) % 3 == 0 ? TROLL : GRUNT);
+      if (b[i].type == BARRACKS && (level > 0 || (aiTick / 10) % 2 == 0)) startTrain(i, (aiTick / 10) % 3 == 0 ? TROLL : GRUNT);
     }
     if (food(1) >= foodCap(1) - 1 && gold[1] >= 60 && wood[1] >= 30) {                 // more farms
       for (int t = 0; t < 30; ++t) {
@@ -413,7 +417,7 @@ public:
     }
     if (ticks >= raidAt) {                              // a raid: every soldier goes for your nearest building
       ++wave;
-      raidAt = ticks + 1100 - imin(500, wave * 60);
+      raidAt = ticks + (level == 0 ? 1500 : level == 1 ? 1100 : 850) - imin(level == 0 ? 400 : 500, wave * 60);
       int target = -1, bd = 1 << 30;
       for (int i = 0; i < NB; ++i) if (b[i].alive && b[i].side == 0) { int d = (b[i].tx - 25) * (b[i].tx - 25) + (b[i].ty - 2) * (b[i].ty - 2); if (d < bd) { bd = d; target = i; } }
       int sent = 0;
@@ -569,7 +573,7 @@ public:
     snprintf(s, sizeof(s), "Food %d / %d", food(0), foodCap(0)); line(s);
     int sec = ticks / 10; snprintf(s, sizeof(s), "Time %d:%02d", sec / 60, sec % 60); line(s);
     int left = imax(0, (raidAt - ticks) / 10);
-    if (wave == 0 || left > 0) { snprintf(s, sizeof(s), "Raid in %d:%02d", left / 60, left % 60); line(s); } else line("Raid coming!");
+    if (wave == 0 || left > 0) { snprintf(s, sizeof(s), "Raid in %d:%02d", left / 60, left % 60); line(s); } else line("Raid coming!"); line(level == 0 ? "Skarn: easy" : level == 1 ? "Skarn: medium" : "Skarn: hard");
     snprintf(s, sizeof(s), "Skarn slain %d", kills); line(s);
     cv->setPenColor(T.shadow); cv->drawLine(x + 4, ty + 2, x + PW - 6, ty + 2); ty += 6;
     cv->setPenColor(T.text);
