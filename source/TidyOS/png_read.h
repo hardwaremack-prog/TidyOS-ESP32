@@ -40,11 +40,18 @@ struct Reader {
     uint32_t w = segW[s][o >> 2]; return (uint8_t)(w >> ((o & 3) * 8));
   }
   int wordSegs = 0;                                  // how many pieces had to go in 32-bit-only memory
+  bool wordBad = false;                              // ...and that memory failed a write-and-read-back test
   bool allocWindow() {
     wsize = 32768; wordSegs = 0;
     for (int i = 0; i < 4; ++i) {
       seg[i] = (uint8_t *)malloc(8192);
-      if (!seg[i]) { segW[i] = (volatile uint32_t *)heap_caps_malloc(8192, MALLOC_CAP_32BIT); if (!segW[i]) { freeWindow(); return false; } ++wordSegs; }
+      if (!seg[i]) {
+        segW[i] = (volatile uint32_t *)heap_caps_malloc(8192, MALLOC_CAP_32BIT);
+        if (!segW[i]) { freeWindow(); return false; }
+        ++wordSegs;
+        for (uint32_t k = 0; k < 2048; ++k) segW[i][k] = k * 2654435761u;          // does it hold what's written?
+        for (uint32_t k = 0; k < 2048; ++k) if (segW[i][k] != k * 2654435761u) { wordBad = true; break; }
+      }
     }
     return true;
   }
@@ -53,19 +60,25 @@ struct Reader {
   std::string err;
 
   static uint32_t be(const uint8_t * p) { return (uint32_t)p[0] << 24 | p[1] << 16 | p[2] << 8 | p[3]; }
+  // checks, for the log: each IDAT chunk's CRC (was the file read right?) and the zlib Adler-32 of everything
+  // inflated (did the decoding come out right?)
+  uint32_t crc = 0xFFFFFFFF, a1 = 1, a2 = 0; bool crcBad = false;
+  void crcByte(uint8_t c) { crc ^= c; for (int k = 0; k < 8; ++k) crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1))); }
+  void crcStart() { crc = 0xFFFFFFFF; const char * t = "IDAT"; for (int i = 0; i < 4; ++i) crcByte(t[i]); }
   int rawByte() {                                   // the next byte of the zlib stream, across IDAT chunks
     while (left == 0) {
       if (eof) return -1;
-      uint8_t crc[4]; fread(crc, 1, 4, f);          // the last chunk's CRC
+      uint8_t crcb[4]; if (fread(crcb, 1, 4, f) == 4 && be(crcb) != (crc ^ 0xFFFFFFFF)) crcBad = true;   // the last chunk's CRC
       uint8_t h[8];
       if (fread(h, 1, 8, f) != 8) { eof = true; return -1; }
       uint32_t len = be(h);
       if (memcmp(h + 4, "IDAT", 4)) { eof = true; return -1; }
-      left = len;
+      left = len; crcStart();
     }
     int c = fgetc(f);
     if (c < 0) { eof = true; return -1; }
     --left;
+    crcByte(c);
     return c;
   }
   int getBit() {
@@ -73,7 +86,7 @@ struct Reader {
     int b = bitbuf & 1; bitbuf >>= 1; --bitcnt; return b;
   }
   uint32_t getBits(int n) { uint32_t v = 0; for (int i = 0; i < n; ++i) v |= (uint32_t)getBit() << i; return v; }
-  bool emit(uint8_t b) { wput(wpos, b); wpos = (wpos + 1) % wsize; ++total; return out(b); }
+  bool emit(uint8_t b) { wput(wpos, b); wpos = (wpos + 1) % wsize; ++total; a1 = (a1 + b) % 65521; a2 = (a2 + a1) % 65521; return out(b); }
 
   static void build(Huff & h, const uint8_t * len, int n) {
     int16_t offs[16];
@@ -205,7 +218,7 @@ inline std::string read(FILE * f, std::function<bool(int, int)> info, std::funct
       else if (ct == 0 && k >= 2) trnsGrey = d[0] << 8 | d[1];
       else if (ct == 2 && k >= 6) { trnsR = d[0] << 8 | d[1]; trnsG = d[2] << 8 | d[3]; trnsB = d[4] << 8 | d[5]; }
     } else if (!memcmp(h8 + 4, "IDAT", 4)) {
-      Reader r; r.f = f; r.left = len;
+      Reader r; r.f = f; r.left = len; r.crcStart();
       if (!w || !h) return "That PNG is damaged.";
       if (il) return "Interlaced PNGs aren't supported (save it again without interlacing).";
       int ch = ct == 0 ? 1 : ct == 2 ? 3 : ct == 3 ? 1 : ct == 4 ? 2 : ct == 6 ? 4 : 0;
@@ -225,6 +238,7 @@ inline std::string read(FILE * f, std::function<bool(int, int)> info, std::funct
 #endif
       int y = 0, pos = -1, filter = 0;               // pos -1: waiting for the row's filter byte
       r.out = [&](uint8_t b) -> bool {
+        if (y >= h) return true;                      // (past the last row: only finishing the stream for the check)
         if (pos < 0) { filter = b; pos = 0; return true; }
         int a = pos >= bpp ? cur[pos - bpp] : 0, u = prev[pos], c = pos >= bpp ? prev[pos - bpp] : 0;
         int v = b;
@@ -255,9 +269,18 @@ inline std::string read(FILE * f, std::function<bool(int, int)> info, std::funct
         row(y, rgb);
         uint8_t * t = prev; prev = cur; cur = t;
         pos = -1;
-        return ++y < h;
+        ++y;
+        return true;
       };
       r.inflate();
+      // the end of the stream: Adler-32 of everything inflated, big-endian, on a byte boundary
+      r.bitcnt = 0;
+      uint32_t ad = 0; bool adOk = false;
+      if (y >= h) { int b0 = r.rawByte(), b1 = r.rawByte(), b2 = r.rawByte(), b3 = r.rawByte(); if (b3 >= 0) { ad = (uint32_t)b0 << 24 | b1 << 16 | b2 << 8 | b3; adOk = ad == ((r.a2 << 16) | r.a1); } }
+      if (r.left == 0 && !r.eof) { uint8_t cb[4]; if (fread(cb, 1, 4, f) == 4 && r.be(cb) != (r.crc ^ 0xFFFFFFFF)) r.crcBad = true; }   // the last chunk's CRC
+#ifdef ARDUINO
+      Serial.printf("[TidyOS] PNG check: file read %s, decoding %s%s\n", r.crcBad ? "WRONG (CRC)" : "ok", adOk ? "ok" : "WRONG (Adler-32)", r.wordBad ? ", 32-bit-only memory failed its test" : "");
+#endif
       std::string e = y >= h ? "" : (r.err.empty() ? "That PNG is cut short." : r.err);
       r.freeWindow(); free(buf);
       return e;
