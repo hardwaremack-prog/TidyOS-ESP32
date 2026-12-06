@@ -504,6 +504,15 @@ public:
       if (u[i].carry) { cv->setBrushColor(u[i].carry == 1 ? T.accent : T.shadow); cv->fillRectangle(px + 4, py + 3, px + 7, py + 6); }
       if (u[i].sel) { cv->setPenColor(T.accent); cv->drawRectangle(px - 8, py - 8, px + 8, py + 8); }
       if (u[i].hp < ui(u[i].type).hp || u[i].sel) hpBar(cv, px - 7, py - 10, 15, u[i].hp, ui(u[i].type).hp);
+      // several on the same spot: a small count in the corner, drawn on the top one (the last drawn), so a stack
+      // doesn't look like a single unit
+      int n = 1; bool top = true;
+      for (int j = 0; j < NU; ++j) if (j != i && u[j].alive && abs(u[j].x - u[i].x) < 5 && abs(u[j].y - u[i].y) < 5) { ++n; if (j > i) top = false; }
+      if (n > 1 && top) {
+        char c[4]; snprintf(c, sizeof(c), "%d", n > 9 ? 9 : n);
+        cv->setBrushColor(T.accent); cv->fillRectangle(px + 3, py - 10, px + 9, py - 2);
+        cv->setPenColor(T.win); cv->drawText(&fabgl::FONT_5x7, px + 4, py - 9, c);
+      }
     }
     if (dragging) {
       cv->setPenColor(T.accent);
