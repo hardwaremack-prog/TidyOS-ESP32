@@ -354,12 +354,17 @@ public:
     else if (fread(hd, 2, 3, f) != 3 || fread(pal, 1, 16, f) != 16) { fclose(f); return; }
     int bpp = hd[2] == 1 || hd[2] == 2 ? hd[2] : 4, per = 8 / bpp, mask = (1 << bpp) - 1;
     int rb = pvRowBytes(w, bpp), db = pvRowBytes(dw, bpp);
+    // Two strip buffers taking turns (and two Bitmaps: the drawing keeps a pointer to its Bitmap). The screen
+    // may still be drawing a strip when waitCompletion() returns, so refilling the same buffer straight away
+    // put rows of the next strip a few lines too high: the broken lines and stray dashes in pictures.
     const int RS = 8;                                // rows per strip
-    uint8_t * strip = (uint8_t *)malloc((size_t)dw * RS + db);
-    if (!strip) { if (f) fclose(f); return; }
-    uint8_t * pk = strip + (size_t)dw * RS;
-    int ya = imax(0, clip.Y1 - y0), yb = imin(dh - 1, clip.Y2 - y0);
-    for (int y = ya; y <= yb; y += RS) {
+    uint8_t * strips = (uint8_t *)malloc((size_t)dw * RS * 2 + db);
+    if (!strips) { if (f) fclose(f); return; }
+    uint8_t * pk = strips + (size_t)dw * RS * 2;
+    Bitmap bms[2];
+    int ya = imax(0, clip.Y1 - y0), yb = imin(dh - 1, clip.Y2 - y0), kk = 0;
+    for (int y = ya; y <= yb; y += RS, kk ^= 1) {
+      uint8_t * strip = strips + (size_t)kk * dw * RS;
       int n = imin(RS, yb - y + 1);
       for (int i = 0; i < n; ++i) {
         uint8_t * o = strip + i * dw;
@@ -368,11 +373,12 @@ public:
         else { fseek(f, PV_HEAD + (long)(y + i) * rb, SEEK_SET); if (fread(pk, 1, db, f) != (size_t)db) { memset(o, 0xFF, dw); continue; } }
         for (int x = 0; x < dw; ++x) o[x] = pal[(src[x / per] >> (8 - bpp - (x % per) * bpp)) & mask];
       }
-      Bitmap bm(dw, n, strip, PixelFormat::RGBA2222);
-      cv->drawBitmap(x0, y0 + y, &bm);
-      cv->waitCompletion();
+      bms[kk] = Bitmap(dw, n, strip, PixelFormat::RGBA2222);
+      cv->drawBitmap(x0, y0 + y, &bms[kk]);
+      cv->waitCompletion();                          // queue empty: the strip before this one is done
     }
-    free(strip);
+    cv->waitCompletion(); vTaskDelay(pdMS_TO_TICKS(25)); cv->waitCompletion();   // the last one too, before its buffer goes
+    free(strips);
     if (f) fclose(f);
   }
   // keep the cache in memory when it's small (a black and white 480 x 320 picture is 19 KB) and there's room
@@ -403,7 +409,7 @@ public:
   PicturesApp() : AppFrame("Pictures", Point(4, 4), Size(632, 452), &inst) {
     int x = cx;
     auto b = [&](const char * t, int w, std::function<void()> f) { auto bt = button(t, x, cy, w, 24); bt->onClick = f; x += w + 4; return bt; };
-    b("Open", 54, [this]() { std::string p = askFile("Open picture", "Open", "", path.empty() ? documentsDir() : dirOf(path)); if (!p.empty()) load(p); });
+    b("Open", 54, [this]() { std::string p = askFile("Open picture", "Open", "", path.empty() ? picturesDir() : dirOf(path)); if (!p.empty()) load(p); });
     b("< Prev", 60, [this]() { step(-1); });
     b("Next >", 60, [this]() { step(1); });
 #ifdef TIDYOS_HTML5
@@ -528,12 +534,12 @@ public:
   uiButton * shuffleBtn;
   void showTab(bool midi) {
     list->setDir(mediaFolder(midi));
-    tabMp3->setText(midi ? "MP3" : "[ MP3 ]"); tabMidi->setText(midi ? "[ MIDI ]" : "MIDI");
+    tabMp3->setText(midi ? "Music" : "[ Music ]"); tabMidi->setText(midi ? "[ MIDI ]" : "MIDI");
     tabMp3->repaint(); tabMidi->repaint();
   }
 
   MusicApp() : AppFrame("Music", nextPos(470, 410), Size(470, 410), &inst) {
-    tabMp3 = button("[ MP3 ]", cx, cy, 80, 24);
+    tabMp3 = button("[ Music ]", cx, cy, 80, 24);
     tabMidi = button("MIDI", cx + 84, cy, 80, 24);
     tabMp3->onClick = [this]() { showTab(false); };
     tabMidi->onClick = [this]() { showTab(true); };

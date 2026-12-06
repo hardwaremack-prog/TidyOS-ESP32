@@ -540,7 +540,7 @@ public:
   }
 
   bool saveAs() {
-    std::string p = askFile("Save picture (.png, or .bmp)", "Save", path.empty() ? "doodle.png" : baseName(path).c_str(), path.empty() ? documentsDir() : dirOf(path));
+    std::string p = askFile("Save picture (.png, or .bmp)", "Save", path.empty() ? "doodle.png" : baseName(path).c_str(), path.empty() ? picturesDir() : dirOf(path));
     if (p.empty()) return false;
     if (strcasecmp(fileExt(p.c_str()), "bmp") != 0 && strcasecmp(fileExt(p.c_str()), "png") != 0) p += ".png";
     p = fitFlashName(p);
@@ -551,7 +551,7 @@ public:
 
   void openPic() {
     if (!askSave()) return;
-    std::string p = askFile("Open picture (.png or .bmp)", "Open", "", path.empty() ? documentsDir() : dirOf(path));
+    std::string p = askFile("Open picture (.png or .bmp)", "Open", "", path.empty() ? picturesDir() : dirOf(path));
     if (!p.empty()) loadPic(p);
   }
   // a .png: dark pixels become ink (cropped or padded to 480 x 320)

@@ -204,6 +204,12 @@ std::string toLatin1(const char * s)
   return o;
 }
 
+std::string picturesDir()
+{
+  if (gSDMounted) { std::string d = SD_MOUNT "/Pictures"; mkdir(d.c_str(), 0777); return d; }
+  return gFlashMounted ? flashFolder("Pictures") : FLASH_MOUNT;
+}
+
 std::string documentsDir()
 {
   if (gSDMounted) return SD_MOUNT "/Documents";
