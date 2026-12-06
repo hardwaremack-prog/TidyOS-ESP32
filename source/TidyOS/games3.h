@@ -48,7 +48,7 @@ private:
   int gold[2], wood[2], ticks = 0, kills = 0, raidAt = 0, wave = 0, aiTick = 0, wildAt = 0, wildN = 0;
   bool over = false;
   int placing = -1;                                       // a building waiting to be placed (from the panel)
-  bool dragging = false; int dx0 = 0, dy0 = 0, dx1 = 0, dy1 = 0;
+  bool dragging = false, moveOnUp = false; int dx0 = 0, dy0 = 0, dx1 = 0, dy1 = 0;
   int panelSig = -1;
   struct Btn { Rect r; int what; };                       // the panel's buttons this frame
   Btn btns[6]; int nbtn = 0;
@@ -106,7 +106,8 @@ public:
     static const int G1[3] = { 150, 300, 500 }, W1[3] = { 80, 150, 250 }, RAID1[3] = { 2700, 1800, 1200 };
     gold[1] = G1[level]; wood[1] = W1[level];
     ticks = 0; kills = 0; wave = 0; aiTick = 0; raidAt = RAID1[level];
-    wildAt = 1500 + esp_random() % 900; wildN = 0;       // the first ogres: 2:30 to 4:00 in over = false; placing = -1; dragging = false;
+    wildAt = 1500 + esp_random() % 900; wildN = 0;       // the first ogres: 2:30 to 4:00 in
+    over = false; placing = -1; dragging = false;
     // forests: a belt across the middle with gaps, clumps by each base, a few loose trees
     for (int i = 0; i < 150; ++i) {
       int x = esp_random() % MW, y = esp_random() % MH;
@@ -788,14 +789,20 @@ public:
     }
     int e = unitAt(x, y), bb = bldAt(x, y);
     bool mine = (e >= 0 && u[e].side == 0);
-    // left-click on something to act on (a Skarn, gold, trees, a half-built building) gives the order; on
-    // open ground it lets go and starts a new pick (drag a box). Right-click orders anywhere, ground too.
+    // With some picked, a left-click gives the order: on a Skarn/ogre, gold, trees or a half-built building
+    // straight away; on open ground they go there when the button comes up - unless you dragged, which
+    // picks a new group with a box instead. Right-click orders anywhere too.
     int tx = x / TS, ty = y / TS;
     bool target = (e >= 0 && u[e].side != 0) || (bb >= 0 && b[bb].side == 1) || (bb >= 0 && b[bb].side == 0 && !built(bb))
                   || (inMap(tx, ty) && (map[ty][tx] == MINE || map[ty][tx] == TREE));
     if (btn == 2 || (anySel() && !mine && target)) { command(x, y); flushDirty(); return; }
+    if (anySel() && !mine && bb < 0) {                 // open ground: move there, or drag for a new pick
+      moveOnUp = true; dragging = true; dx0 = dx1 = x; dy0 = dy1 = y;
+      return;
+    }
+    moveOnUp = false;
     clearSel();
-    if (mine) { u[e].sel = 1; dirtyU(e); report("Right-click where it should go."); }
+    if (mine) { u[e].sel = 1; dirtyU(e); report("Now click where it should go."); }
     else if (bb >= 0) b[bb].sel = 1, dirtyB(bb);
     dragging = true; dx0 = dx1 = x; dy0 = dy1 = y;
     panelSig = -1; dirty(Rect(FW, 0, FW + PW, FH));
@@ -813,10 +820,13 @@ public:
     if (e->id == UIEVT_MOUSEBUTTONUP && dragging) {
       dragging = false;
       int x1 = imin(dx0, dx1), y1 = imin(dy0, dy1), x2 = imax(dx0, dx1), y2 = imax(dy0, dy1);
-      if (x2 - x1 > 4 || y2 - y1 > 4) {               // a box: everyone of yours inside it
+      bool box = x2 - x1 > 4 || y2 - y1 > 4;
+      if (moveOnUp && !box) { moveOnUp = false; command(dx0, dy0); flushDirty(); Board::processEvent(e); return; }
+      moveOnUp = false;
+      if (box) {                                      // a box: everyone of yours inside it
         clearSel();
         for (int i = 0; i < NU; ++i) if (u[i].alive && u[i].side == 0 && u[i].x >= x1 && u[i].x <= x2 && u[i].y >= y1 && u[i].y <= y2) { u[i].sel = 1; dirtyU(i); }
-        if (anySel()) report("Right-click where they should go.");
+        if (anySel()) report("Now click where they should go.");
       }
       dirty(Rect(x1, y1, x2, y2));
       panelSig = -1; dirty(Rect(FW, 0, FW + PW, FH));
