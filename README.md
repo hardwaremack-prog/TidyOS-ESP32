@@ -31,7 +31,7 @@ A tiny general-purpose computer on a NodeMCU ESP32:
 - **Desktop panel:** time, date, weather in °F with a 4-day temperature graph (day letters, a red **freezing** line at 32° with an arrow, and point at the graph to see that hour's temperature), Moscow / Los Angeles / Tokyo times **with their temperatures**, daily affirmations (>> shows up to 3), up to six news headlines, a world map shaded for day and night with a you-are-here marker, and a drop box: drag files onto the page and TidyOS asks which SD folder they go in
 - **Git-Store:** a cloud folder for each board (up to 1 GB, 25 MB a file), kept by a free Cloudflare Worker - see [gitstore/](gitstore/README.md)
 - **Task Manager** (Ctrl+Shift+Esc): live CPU graphs for both cores (with a Test button that runs a core flat out), RAM, open apps, every FreeRTOS task, network, storage and power
-- **Start-up switches:** before TidyOS starts you can turn the SD card, mesh, blue light and Shelf messages on or off and pick 4 colours, 8 colours or black & white, to trade features for memory
+- **Start-up switches:** before TidyOS starts you can turn the SD card, mesh, blue light and Shelf messages on or off and pick 4 colours or black & white, to trade features for memory
 - **Updates itself from GitHub:** Settings → Check for updates
 
 > Status: version 2.9.1. It runs every day on a NodeMCU-32S (HTML5 edition, in-line SD wiring). Newer features may still have rough edges.
@@ -71,7 +71,7 @@ Every line is written for this chip, and none of it is a desktop library squeeze
 
 - **It sends only what changed.** The browser view doesn't stream video. TidyOS compares the screen row by row and sends just the pieces that moved, packed 4 pixels to a byte. A blinking cursor costs a few bytes, not a frame.
 - **It uses two cores.** One draws the desktop and runs apps. The other handles Wi-Fi, the web server and the browser connection, so moving a window never stalls your network.
-- **It picks its colours to fit.** 8 colours, 4 colours or black & white, chosen at start-up so the screen fits in RAM. Updates switch to black & white just long enough to install.
+- **It picks its colours to fit.** 4 colours or black & white, chosen at start-up so the screen fits in RAM. Updates switch to black & white just long enough to install.
 - **It lets go of what you're not using.** The **Optimize** button, and TidyOS on its own when an app won't fit, pauses messages, the mesh and file sharing and frees their memory. Each app has a known memory cost, checked before it opens.
 - **It knows its limits.** Start-up switches trade features for memory: SD card, mesh, light, Shelf messages and colour depth. The serial log reports free memory at every stage of start-up.
 - **It fixes itself.** It records crashes and shows them after a restart. It checks downloaded updates (HTTPS, SHA-256) before a separate loader installs them. Its hotspot steps aside once it's on your home Wi-Fi and hands the memory back.
@@ -124,7 +124,7 @@ Every line is written for this chip, and none of it is a desktop library squeeze
 | | |
 |---|---|
 | ![Desktop](docs/previews/02-desktop.png) | **Desktop** – 24 apps in four columns. The bottom bar shows your Wi-Fi, address and free memory. |
-| ![Start-up switches](docs/previews/17-startup-switches.png) | **Start-up switches** – pick what runs before TidyOS starts: SD card, mesh, blue light, Shelf messages, and 4 colours / 8 colours / black & white. It boots by itself after a few seconds. |
+| ![Start-up switches](docs/previews/17-startup-switches.png) | **Start-up switches** – pick what runs before TidyOS starts: SD card, mesh, blue light, Shelf messages, and 4 colours / black & white. It boots by itself after a few seconds. |
 | ![Doodle](docs/previews/18-doodle.png) | **Doodle** – a little MacPaint: pencil, brush, eraser, spray, lines, boxes, ovals, paint fill and text, with undo. Saves black-and-white .bmp pictures. The picture lives on the SD card, not in RAM. |
 | ![Pictures](docs/previews/19-pictures.png) | **Pictures** – JPEG and BMP photos, dithered to the screen's colours like a classic Mac. **Full colour** opens the original in your browser (HTML5 edition). |
 | ![Music](docs/previews/20-music.png) | **Music** – MP3, M4A, WAV and OGG from the SD card, played through your computer's speakers by the browser (HTML5 edition). |
