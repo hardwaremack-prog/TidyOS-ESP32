@@ -8,6 +8,7 @@ bool        fileServerOn();
 bool        fileServerRunning();   // its task is up (sharing, or sending music/pictures to the browser)
 bool        fileServerPause();     // Optimize: stop sharing to free memory (true if it was running)
 std::string fileServerUrl();           // "http://192.168.1.40" or "" when off / no Wi-Fi
+void        netMdnsRefresh();          // hotspot on/off: announce the .local name again
 void        netMdnsBegin();            // tidyos.local (shared with printer search)
 // Music / pictures in the browser: runs the file server without changing the sharing setting
 void        fileServerMedia(bool on);

@@ -20,13 +20,31 @@ static volatile bool s_media = false;
 static volatile uint32_t s_lastUse = 0;   // media serving switches itself off after 10 idle minutes     // on for the music player / full-colour pictures
 static bool s_listening = false;
 
+static volatile bool s_mdnsRedo = false;
+void netMdnsRefresh() { s_mdnsRedo = true; }   // the hotspot started or stopped: announce the name again
+
+// The board's .local name (http://tidyos-a1b2c3.local). Started once used to be enough on paper, but the
+// name went quiet after the hotspot opened or closed (Wi-Fi mode change) or the board rejoined with a new
+// address, so: (re)start it whenever any of those happened. Cheap to call often.
 void netMdnsBegin()
 {
   static bool up = false;
-  if (!up && WiFi.status() == WL_CONNECTED) {
-    up = MDNS.begin(boardHost().c_str());    // http://tidyos-a1b2c3.local
-    if (up) MDNS.addService("http", "tcp", 80);
-  }
+  static uint32_t ip = 0, lastTry = 0;
+  if (WiFi.status() != WL_CONNECTED) return;
+  uint32_t now = (uint32_t)WiFi.localIP();
+  if (!now) return;
+  if (up && now == ip && !s_mdnsRedo) return;
+  if (!up && lastTry && millis() - lastTry < 10000) return;      // failed a moment ago: don't hammer it
+  lastTry = millis();
+  s_mdnsRedo = false;
+  if (up) { MDNS.end(); up = false; delay(20); }
+  std::string host = boardHost();
+  up = MDNS.begin(host.c_str());
+  if (up) {
+    MDNS.addService("http", "tcp", 80);
+    ip = now;
+    Serial.printf("[TidyOS] network name: http://%s.local  (%s)\n", host.c_str(), WiFi.localIP().toString().c_str());
+  } else Serial.println("[TidyOS] network name (.local) didn't start - will try again");
 }
 
 // ---------------------------------------------------------------- the page
