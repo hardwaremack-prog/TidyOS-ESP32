@@ -24,7 +24,7 @@
         },
         {
           "path": "firmware/parts-html5/loader.bin",
-          "offset": 3145728
+          "offset": 2818048
         }
       ]
     }

@@ -1843,7 +1843,7 @@ public:
       snprintf(b, sizeof(b), "Sharing on Wi-Fi: open %s in a browser", url.c_str());
     else if (FileBrowser::getFSInfo(sd ? DriveType::SDCard : DriveType::SPIFFS, 0, &total, &used))
     {
-      auto sz = [](int64_t v, char * o, size_t n) {          // KB under a megabyte (the board's flash is 576 KB)
+      auto sz = [](int64_t v, char * o, size_t n) {          // KB under a megabyte (the board's flash is 896 KB)
         if (v >= 1000LL << 20) snprintf(o, n, "%.1f GB", v / 1073741824.0);
         else if (v >= 1LL << 20) snprintf(o, n, "%lld MB", (long long)(v >> 20));
         else snprintf(o, n, "%lld KB", (long long)(v >> 10));
