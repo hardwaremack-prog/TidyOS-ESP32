@@ -41,7 +41,9 @@ class RealmBoard : public Board {
   uint8_t map[MH][MW], occ[MH][MW], res[MH][MW];        // tiles; building index + 1; wood / gold left (x10)
   uint8_t dist[MH][MW];
   uint16_t fq[MW * MH];                                   // the search queue (part of the game, not kept when it's closed)
+public:
   int level = 1;                                      // the Skarn: 0 easy, 1 medium, 2 hard (New game asks)
+private:
   int gold[2], wood[2], ticks = 0, kills = 0, raidAt = 0, wave = 0, aiTick = 0;
   bool over = false;
   int placing = -1;                                       // a building waiting to be placed (from the panel)
