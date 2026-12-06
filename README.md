@@ -160,7 +160,7 @@ No luck with the hotspot? With the board plugged into a computer, open a serial 
 How it works: TidyOS still draws into its normal 640 × 480 screen memory. A small web server on port 80 sends only the rows that changed to the browser over a WebSocket (about 20 updates a second), and the browser sends keys, clicks, wheel and touches back. A phone's on-screen keyboard works through the **Keyboard** button in the top bar.
 
 - One browser at a time. Opening TidyOS somewhere else takes over and the first tab says so.
-- Bluetooth is switched off in this edition, and no VGA signal is generated (the picture is only kept in memory for the browser). With 4 colours that leaves about 85 KB free; pick 8 colours or black & white in the start-up switches.
+- Bluetooth is switched off in this edition, and no VGA signal is generated (the picture is only kept in memory for the browser). With 4 colours that leaves about 85 KB free; pick black & white in the start-up switches for about 37 KB more.
 - In the top bar, **Size** cycles fit → sharp (crisp whole pixels) → 1:1.
 - If it can't join your Wi-Fi within 25 seconds, the board's TidyOS-xxxxxx hotspot comes back. It turns itself off a few minutes after TidyOS is on your home Wi-Fi, unless **Settings → Run TidyOS Hotspot** is on: then TidyOS stays on its own network only and doesn't join your Wi-Fi.
 - Finding it: the bottom bar shows its address (e.g. `10.0.0.205`); `http://tidyos-xxxxxx.local` (the board ID in small letters, e.g. `tidyos-a93160.local`) works on most PCs, iPhones and Macs; each board has its own name, so several can share a Wi-Fi. A DHCP reservation in your router keeps the address from changing.
@@ -347,7 +347,7 @@ sudo systemctl enable --now tidyos-helper
 
 ## 11. Limits (the honest list)
 
-- **RAM is the boss.** The ESP32 has 520 KB, and Wi-Fi plus Bluetooth use about half of it. A 640×480 screen takes 77 KB at 4 colours or 115 KB at 8 colours. TidyOS tries 8 colours first and falls back to 4 if the memory isn't there. You can force a choice in Settings.
+- **RAM is the boss.** The ESP32 has 520 KB, and Wi-Fi plus Bluetooth use about half of it. A 640×480 screen takes 77 KB at 4 colours or 115 KB at 8 colours. The HTML5 edition uses 4 colours (8 no longer fit beside Wi-Fi); black & white frees about 37 KB more.
 - Only **Bluetooth LE** keyboards and mice work. Classic Bluetooth would need about 60 KB more RAM.
 - The browser is text only: no images and no JavaScript. Pages are capped at ~16 KB of text.
 - Documents open up to ~48 KB.
