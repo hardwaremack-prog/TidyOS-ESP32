@@ -797,6 +797,7 @@ static void apStart()
   }
   s_ap = true;
   s_apSince = millis();
+  netMdnsRefresh();
   Serial.printf("[TidyOS] setup hotspot \"%s\" (password %s) - open http://%s\n", SCREEN_AP_NAME, SCREEN_AP_PASS, WiFi.softAPIP().toString().c_str());
 }
 
@@ -809,6 +810,7 @@ static void apStop()
   s_ap = false;
   delay(200);
   netFixDns();
+  netMdnsRefresh();
   Serial.println("[TidyOS] setup hotspot off - on home Wi-Fi now");
 }
 
