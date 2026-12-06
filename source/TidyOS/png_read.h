@@ -23,29 +23,32 @@ struct Reader {
   bool eof = false;
   uint32_t bitbuf = 0; int bitcnt = 0;
   // the window of recent bytes that repeats copy from. A PNG made on a PC can copy from up to 32 KB back, so
-  // the window must be the full 32 KB (a smaller one gives a garbled picture). When there isn't 32 KB in one
-  // piece, it's 8 KB of ordinary memory plus 24 KB of the ESP32's "32-bit only" memory, which nothing else
-  // here uses: that part is read and written a whole 4-byte word at a time.
-  // (volatile: the compiler must use whole 4-byte loads and stores there - a 1-byte store to that memory is
-  // silently lost, and a 1-byte load is emulated very slowly)
-  uint8_t * win = nullptr; volatile uint32_t * win32 = nullptr; uint32_t wA = 0;
+  // the window must be the full 32 KB (a smaller one gives a garbled picture). It's four 8 KB pieces, so a
+  // memory with no single free 32 KB block still works; only if even that fails does a piece go into the
+  // ESP32's "32-bit only" memory, read and written a whole 4-byte word at a time (volatile: a 1-byte store
+  // there is silently lost).
+  uint8_t * seg[4] = {}; volatile uint32_t * segW[4] = {};
   uint32_t wsize = 0, wpos = 0, total = 0;
   inline void wput(uint32_t p, uint8_t b) {
-    if (p < wA) { win[p] = b; return; }
-    p -= wA; int sh = (p & 3) * 8; uint32_t w = win32[p >> 2]; win32[p >> 2] = (w & ~(0xFFu << sh)) | ((uint32_t)b << sh);
+    uint32_t s = p >> 13, o = p & 8191;
+    if (seg[s]) { seg[s][o] = b; return; }
+    int sh = (o & 3) * 8; uint32_t w = segW[s][o >> 2]; segW[s][o >> 2] = (w & ~(0xFFu << sh)) | ((uint32_t)b << sh);
   }
-  inline uint8_t wget(uint32_t p) const { if (p < wA) return win[p]; p -= wA; uint32_t w = win32[p >> 2]; return (uint8_t)(w >> ((p & 3) * 8)); }
+  inline uint8_t wget(uint32_t p) const {
+    uint32_t s = p >> 13, o = p & 8191;
+    if (seg[s]) return seg[s][o];
+    uint32_t w = segW[s][o >> 2]; return (uint8_t)(w >> ((o & 3) * 8));
+  }
+  int wordSegs = 0;                                  // how many pieces had to go in 32-bit-only memory
   bool allocWindow() {
-    wsize = 32768;
-    win = (uint8_t *)malloc(wsize);
-    if (win) { wA = wsize; return true; }
-    win = (uint8_t *)malloc(8192);
-    win32 = (volatile uint32_t *)heap_caps_malloc(24576, MALLOC_CAP_32BIT);
-    if (win && win32) { wA = 8192; return true; }
-    freeWindow();
-    return false;
+    wsize = 32768; wordSegs = 0;
+    for (int i = 0; i < 4; ++i) {
+      seg[i] = (uint8_t *)malloc(8192);
+      if (!seg[i]) { segW[i] = (volatile uint32_t *)heap_caps_malloc(8192, MALLOC_CAP_32BIT); if (!segW[i]) { freeWindow(); return false; } ++wordSegs; }
+    }
+    return true;
   }
-  void freeWindow() { free(win); win = nullptr; if (win32) heap_caps_free((void *)win32); win32 = nullptr; }
+  void freeWindow() { for (int i = 0; i < 4; ++i) { free(seg[i]); seg[i] = nullptr; if (segW[i]) heap_caps_free((void *)segW[i]); segW[i] = nullptr; } }
   std::function<bool(uint8_t)> out;   // each inflated byte; false = stop
   std::string err;
 
@@ -217,6 +220,9 @@ inline std::string read(FILE * f, std::function<bool(int, int)> info, std::funct
       uint8_t * prev = buf, * cur = buf + rb, * rgb = buf + rb * 2;
       memset(prev, 0, rb);
       if (!r.allocWindow()) { free(buf); return "Not enough memory to open this picture (it needs about 40 KB free)."; }
+#ifdef ARDUINO
+      Serial.printf("[TidyOS] PNG %dx%d: window %d of 4 pieces in 32-bit-only memory\n", w, h, r.wordSegs);
+#endif
       int y = 0, pos = -1, filter = 0;               // pos -1: waiting for the row's filter byte
       r.out = [&](uint8_t b) -> bool {
         if (pos < 0) { filter = b; pos = 0; return true; }
