@@ -1086,11 +1086,11 @@ public:
       };
       infoX += 70;
     }
-    // music while you play (every game): MP3 / MIDI play-pause, Next, volume
+    // music while you play (every game): Music play-pause (any song: mp3, opus, MIDI), Next, volume
     {
       int mx = x + 98 + 70 + 6;
       struct MB { const char * t; int w; int what; };
-      static const MB mb[5] = { { "Music", 48, 0 }, { "MIDI", 48, 1 }, { "Next", 48, 2 }, { "Vol-", 40, 3 }, { "Vol+", 40, 4 } };
+      static const MB mb[4] = { { "Music", 52, 0 }, { "Next", 48, 2 }, { "Vol-", 40, 3 }, { "Vol+", 40, 4 } };   // one Music button, like Sammy
       for (auto & d : mb) {
         auto b = S(new uiButton(this, d.t, Point(mx, y), Size(d.w, 22)));
         b->setFocusIndex(-1);
