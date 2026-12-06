@@ -81,10 +81,11 @@ jobs:
           B=.pio/build/nodemcu-32s-html5
           P=firmware/parts-html5
           cp $B/firmware.bin $P/tidyos.bin
+          cp $B/partitions.bin $P/partitions.bin       # the flash layout (3.4.0: bigger storage)
           cp $B/firmware.bin firmware/TidyOS-HTML5-app-only-0x10000.bin
           python -m esptool --chip esp32 merge_bin -o firmware/TidyOS-ESP32-HTML5-full.bin \
             0x1000 $P/bootloader.bin 0x8000 $P/partitions.bin 0xe000 $P/boot_app0.bin \
-            0x10000 $P/tidyos.bin 0x300000 $P/loader.bin
+            0x10000 $P/tidyos.bin 0x2B0000 $P/loader.bin
           python - <<'PY'
           import json, hashlib, os, re
           ver = re.search(r'#define TIDYOS_VERSION "([^"]+)"', open('source/TidyOS/config.h').read()).group(1)

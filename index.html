@@ -109,6 +109,7 @@
       (tap <b>EN</b> / RST while still holding it if it doesn't start), and keep holding until it says <i>Connected</i>.
       <br><span class="note">Need this every time? A 10 µF capacitor from <b>EN</b> to <b>GND</b> usually fixes the board's automatic install mode for good (+ side to EN).</span></div>
     <p class="note"><b>From 1.8 on you can also update inside TidyOS:</b> Settings → Check for updates (needs the SD card).</p>
+    <p class="note"><b>3.4.0 and later:</b> the board's own storage grows from 576 KB to 896 KB. Installing it over an older version wipes the files on the board's internal flash once (the installer asks first); Wi-Fi, settings and the SD card are kept, and <b>Erase device first</b> isn't needed.</p>
     <p class="note"><b>Updating?</b> Leave <b>Erase device first</b> unticked: your Wi-Fi, settings and files stay. Tick it for a fresh start, or when switching between VGA and HTML5.</p>
   </div>
 
@@ -780,12 +781,37 @@ $('install-label').onclick = async () => {
     const pick = +$('insSpeed').value || 115200;
     try { localStorage.setItem('tidyInsSpeed', pick); } catch {}
     const SPEEDS = pick > 115200 ? [pick, 115200] : [115200];
+    const NEW_STORE = 0x310000;                       // where this release keeps the board's own storage
+    let layoutOk = false;
     let usedSpeed = 0;
     for (let k = 0; ; k++) {
       try {
         c = await connect(port, SPEEDS[k]); usedSpeed = SPEEDS[k];
         if (!/ESP32/.test(String(c.chip)) || /S2|S3|C3|C6|H2/.test(String(c.chip))) { const x = new Error(`This is an ${c.chip}: TidyOS here is for the original ESP32 (NodeMCU-32S)`); x.plain = true; throw x; }
         const erase = $('insErase').checked, t0 = Date.now();
+        // a release that moves the board's own storage (3.4.0: 576 KB -> 896 KB) wipes the files on it once:
+        // look at the board's flash layout, and say so before going on (Wi-Fi and settings are kept either way)
+        if (!erase && !layoutOk) {
+          let oldStore = -1;
+          try {
+            const pt = await c.loader.readFlash(0x8000, 0xC00);
+            for (let i = 0; i + 32 <= pt.length; i += 32) {
+              if (pt[i] !== 0xAA || pt[i + 1] !== 0x50) break;
+              const label = String.fromCharCode(...pt.slice(i + 12, i + 28)).replace(/\0.*$/, '');
+              if (label === 'spiffs') oldStore = pt[i + 4] | pt[i + 5] << 8 | pt[i + 6] << 16 | pt[i + 7] << 24;
+            }
+          } catch {}
+          if (oldStore >= 0 && oldStore !== NEW_STORE) {
+            show('This update makes the board\'s own storage bigger - please read the box that opened.', 0);
+            const go = confirm('TidyOS ' + m.version + ' gives the board\'s own storage almost twice the room (576 KB -> 896 KB). Its first start takes about half a minute longer while it gets the new room ready.\n\n' +
+              'To make the room, the files saved on the board\'s internal flash (Docs, Music, Pictures there) are wiped this one time. ' +
+              'Your Wi-Fi, settings and anything on an SD card are kept.\n\n' +
+              'Want to keep those files? Click Cancel, copy them off first (Files - Wi-Fi sharing, or the File manager on this page), then install again.\n\n' +
+              'Install now?');
+            if (!go) { const x = new Error('Not installed - your board is unchanged. Copy off the files you want to keep, then click Install again.'); x.plain = true; throw x; }
+            layoutOk = true;
+          }
+        }
         if (erase) show('Erasing the board (about 15 seconds)…', 0);
         const total = files.reduce((a, f) => a + f.data.length, 0), before = [0];
         for (let i = 1; i < files.length; i++) before[i] = before[i - 1] + files[i - 1].data.length;
