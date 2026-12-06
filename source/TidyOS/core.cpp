@@ -56,6 +56,7 @@ void settingsLoad()
   gSet.tzHours10 = s_prefs.getInt("tz", -50);
   gSet.dst       = s_prefs.getBool("dst", true);
   gSet.colors    = s_prefs.getInt("colors", 0);
+  if (gSet.colors == 8) gSet.colors = 0;        // (the 8-colour choice is gone: it no longer fits in memory)
   gSet.btNames   = s_prefs.getString("bt", "");
   gSet.printer   = s_prefs.getString("printer", "");
   gSet.fileShare = s_prefs.getBool("share", false);
@@ -1261,6 +1262,7 @@ static void startDisplay()
   s_dc = dc;
   themeSetup(dc, got);
   Serial.printf("[TidyOS] display 640x480, %d colours, free heap %u\n", got, (unsigned)ramFree());
+  if (want >= 8 && got < 8) Serial.printf("[TidyOS] 8 colours didn't fit: they need %u KB of screen memory plus room to spare - using 4\n", (unsigned)(640 * 480 * 3 / 8 / 1024));
 }
 
 const char * gSDWiring = "none";
@@ -1636,8 +1638,8 @@ static void bootStatus(Canvas & cv, const char * msg)
 static void bootScreenRow(Canvas & cv)
 {
   int c = gSet.colors == 0 ? 4 : gSet.colors;
-  bootRow(cv, 3, "Screen", c == 8 ? "8 colours: ~38 KB less free memory" : c == 2 ? "Black & white: ~37 KB more free memory" : "4 colours (restarts TidyOS to change)",
-          c != 4, c == 8 ? "8 col" : c == 2 ? "B&W" : "4 col");
+  bootRow(cv, 3, "Screen", c == 2 ? "Black & white: ~37 KB more free memory" : "4 colours (restarts TidyOS to change)",
+          c != 4, c == 2 ? "B&W" : "4 col");
 }
 
 static void bootDraw(Canvas & cv)
@@ -1730,9 +1732,8 @@ static void bootChooser()
       if (k >= 0x1E && k <= 0x23) toggled = k - 0x1E;        // keys 1 to 6
       if (k == 0x28 || k == 0x58) boot = true;                // Enter
     }
-    if (toggled == 3) {                          // 4 colours -> 8 colours -> black & white -> 4 colours
-      int c = gSet.colors == 0 ? 4 : gSet.colors;
-      gSet.colors = c == 4 ? 8 : c == 8 ? 2 : 0;
+    if (toggled == 3) {                          // 4 colours <-> black & white (8 colours no longer fit beside Wi-Fi)
+      gSet.colors = gSet.colors == 2 ? 0 : 2;
       settingsSave();
       bootScreenRow(cv);
       shown = -2;

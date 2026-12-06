@@ -14,7 +14,7 @@ A tiny general-purpose computer on a NodeMCU ESP32:
 - **Printing** to network printers (found automatically), through a Pi with CUPS, or Save as PDF
 - **Messages** with The Shelf: chat with every Shelf on your Wi-Fi, and join the Shelf boards' 2.4 GHz Coms mesh
 - **Wi-Fi file sharing** (like Shelf Lite): one switch turns on a web page for copying files to and from the SD card
-- **Games:** Sammy the Snake (with shuffled MIDI music), Minesweeper, Blocks, 2048, **Bricks** (Arkanoid-style), **Paradrop** (Airborne!-style), **Deep Drill**, **Missile Command** and **StuntCopter**. Arrow keys or WASD
+- **Games:** Sammy the Snake (with shuffled MIDI music), Minesweeper, Blocks, **Realm's Hold** (a little real-time strategy game: mine, build, train, hold off the Skarn raids), **Bricks** (Arkanoid-style), **Paradrop** (Airborne!-style), **Deep Drill**, **Missile Command** and **StuntCopter**. Arrow keys or WASD
 - **Games:** every game that moves has a **Pause** button next to New game. Sammy's one **Play music / Pause music** button plays your MIDI folder, shuffled
 - **HTML Games / HTML Programs:** put web games in **SD:/games** and web programs in **SD:/programs** (a .html file, or a folder with index.html); Play opens them in a new browser tab
 - **Windows minimize to the bottom bar:** the **–** button next to the X sends a window to the bottom bar (between RAM and the clock); click its button there to bring it back. Games pause while minimized
@@ -31,7 +31,7 @@ A tiny general-purpose computer on a NodeMCU ESP32:
 - **Desktop panel:** time, date, weather in °F with a 4-day temperature graph (day letters, a red **freezing** line at 32° with an arrow, and point at the graph to see that hour's temperature), Moscow / Los Angeles / Tokyo times **with their temperatures**, daily affirmations (>> shows up to 3), up to six news headlines, a world map shaded for day and night with a you-are-here marker, and a drop box: drag files onto the page and TidyOS asks which SD folder they go in
 - **Git-Store:** a cloud folder for each board (up to 1 GB, 25 MB a file), kept by a free Cloudflare Worker - see [gitstore/](gitstore/README.md)
 - **Task Manager** (Ctrl+Shift+Esc): live CPU graphs for both cores (with a Test button that runs a core flat out), RAM, open apps, every FreeRTOS task, network, storage and power
-- **Start-up switches:** before TidyOS starts you can turn the SD card, mesh, blue light and Shelf messages on or off and pick 4 colours, 8 colours or black & white, to trade features for memory
+- **Start-up switches:** before TidyOS starts you can turn the SD card, mesh, blue light and Shelf messages on or off and pick 4 colours or black & white, to trade features for memory
 - **Updates itself from GitHub:** Settings → Check for updates
 
 > Status: version 2.9.1. It runs every day on a NodeMCU-32S (HTML5 edition, in-line SD wiring). Newer features may still have rough edges.
@@ -71,7 +71,7 @@ Every line is written for this chip, and none of it is a desktop library squeeze
 
 - **It sends only what changed.** The browser view doesn't stream video. TidyOS compares the screen row by row and sends just the pieces that moved, packed 4 pixels to a byte. A blinking cursor costs a few bytes, not a frame.
 - **It uses two cores.** One draws the desktop and runs apps. The other handles Wi-Fi, the web server and the browser connection, so moving a window never stalls your network.
-- **It picks its colours to fit.** 8 colours, 4 colours or black & white, chosen at start-up so the screen fits in RAM. Updates switch to black & white just long enough to install.
+- **It picks its colours to fit.** 4 colours or black & white, chosen at start-up so the screen fits in RAM. Updates switch to black & white just long enough to install.
 - **It lets go of what you're not using.** The **Optimize** button, and TidyOS on its own when an app won't fit, pauses messages, the mesh and file sharing and frees their memory. Each app has a known memory cost, checked before it opens.
 - **It knows its limits.** Start-up switches trade features for memory: SD card, mesh, light, Shelf messages and colour depth. The serial log reports free memory at every stage of start-up.
 - **It fixes itself.** It records crashes and shows them after a restart. It checks downloaded updates (HTTPS, SHA-256) before a separate loader installs them. Its hotspot steps aside once it's on your home Wi-Fi and hands the memory back.
@@ -124,7 +124,7 @@ Every line is written for this chip, and none of it is a desktop library squeeze
 | | |
 |---|---|
 | ![Desktop](docs/previews/02-desktop.png) | **Desktop** – 24 apps in four columns. The bottom bar shows your Wi-Fi, address and free memory. |
-| ![Start-up switches](docs/previews/17-startup-switches.png) | **Start-up switches** – pick what runs before TidyOS starts: SD card, mesh, blue light, Shelf messages, and 4 colours / 8 colours / black & white. It boots by itself after a few seconds. |
+| ![Start-up switches](docs/previews/17-startup-switches.png) | **Start-up switches** – pick what runs before TidyOS starts: SD card, mesh, blue light, Shelf messages, and 4 colours / black & white. It boots by itself after a few seconds. |
 | ![Doodle](docs/previews/18-doodle.png) | **Doodle** – a little MacPaint: pencil, brush, eraser, spray, lines, boxes, ovals, paint fill and text, with undo. Saves black-and-white .bmp pictures. The picture lives on the SD card, not in RAM. |
 | ![Pictures](docs/previews/19-pictures.png) | **Pictures** – JPEG and BMP photos, dithered to the screen's colours like a classic Mac. **Full colour** opens the original in your browser (HTML5 edition). |
 | ![Music](docs/previews/20-music.png) | **Music** – MP3, M4A, WAV and OGG from the SD card, played through your computer's speakers by the browser (HTML5 edition). |
@@ -160,7 +160,7 @@ No luck with the hotspot? With the board plugged into a computer, open a serial 
 How it works: TidyOS still draws into its normal 640 × 480 screen memory. A small web server on port 80 sends only the rows that changed to the browser over a WebSocket (about 20 updates a second), and the browser sends keys, clicks, wheel and touches back. A phone's on-screen keyboard works through the **Keyboard** button in the top bar.
 
 - One browser at a time. Opening TidyOS somewhere else takes over and the first tab says so.
-- Bluetooth is switched off in this edition, and no VGA signal is generated (the picture is only kept in memory for the browser). With 4 colours that leaves about 85 KB free; pick 8 colours or black & white in the start-up switches.
+- Bluetooth is switched off in this edition, and no VGA signal is generated (the picture is only kept in memory for the browser). With 4 colours that leaves about 85 KB free; pick black & white in the start-up switches for about 37 KB more.
 - In the top bar, **Size** cycles fit → sharp (crisp whole pixels) → 1:1.
 - If it can't join your Wi-Fi within 25 seconds, the board's TidyOS-xxxxxx hotspot comes back. It turns itself off a few minutes after TidyOS is on your home Wi-Fi, unless **Settings → Run TidyOS Hotspot** is on: then TidyOS stays on its own network only and doesn't join your Wi-Fi.
 - Finding it: the bottom bar shows its address (e.g. `10.0.0.205`); `http://tidyos-xxxxxx.local` (the board ID in small letters, e.g. `tidyos-a93160.local`) works on most PCs, iPhones and Macs; each board has its own name, so several can share a Wi-Fi. A DHCP reservation in your router keeps the address from changing.
@@ -272,7 +272,7 @@ No Bluetooth yet? Typing in the Arduino Serial Monitor (115200 baud) also works 
 | **Rugged Lite** | The Rugged app's offline guide for when the grid is down. **If this happens:** 33 emergency cards (bleeding, CPR, CO, pipes freezing, tornado...). **Field guide:** 60 topics in 11 groups, with search. **How long can we last?:** water, food, firewood and fuel in days, flagging anything under a week. **Barter board:** have / need / trades made. All of it can be printed | `/SD/tidyos/rugged.txt` |
 | Browser | Text web browser with numbered links. Click a `[number]` or type it in the address box. Backspace = back | – |
 | Files | Browse the SD card. Open, new folder, rename, delete. **Wi-Fi sharing** button | – |
-| Games | Sammy the Snake (arrow keys), Minesweeper (click, right-click to flag), Blocks (falling blocks: arrows, Up turns, Space drops, P pauses), 2048 (arrow keys). Best scores are kept | – |
+| Games | Sammy the Snake (arrow keys), Minesweeper (click, right-click to flag), Blocks (falling blocks: arrows, Up turns, Space drops, P pauses), Realm's Hold (click a unit then where to go, drag to pick several). Best scores are kept | – |
 | Settings | Wi-Fi, Bluetooth, browser helper, clock, screen colours | saved in ESP32 flash |
 | Ping | Saved list of IP addresses or names. **Start** pings every one about once a second until **Stop**: up/down, last, average, min, max and loss for each, plus a running log like `ping -t`. A target counts as down after 2 misses in a row. List saved in `tidyos/ping.txt` | – |
 | Task Manager | Live CPU (per core) and RAM graphs, open apps (switch / end task), all FreeRTOS tasks with core, priority and stack left, network (signal, IP, router ping, traffic, Shelves, mesh, Bluetooth), storage (SD, flash, settings, RAM), power estimate, chip temperature, last reset reason. Open with Ctrl+Shift+Esc or Ctrl+Alt+Del | – |
@@ -347,7 +347,7 @@ sudo systemctl enable --now tidyos-helper
 
 ## 11. Limits (the honest list)
 
-- **RAM is the boss.** The ESP32 has 520 KB, and Wi-Fi plus Bluetooth use about half of it. A 640×480 screen takes 77 KB at 4 colours or 115 KB at 8 colours. TidyOS tries 8 colours first and falls back to 4 if the memory isn't there. You can force a choice in Settings.
+- **RAM is the boss.** The ESP32 has 520 KB, and Wi-Fi plus Bluetooth use about half of it. A 640×480 screen takes 77 KB at 4 colours or 115 KB at 8 colours. The HTML5 edition uses 4 colours (8 no longer fit beside Wi-Fi); black & white frees about 37 KB more.
 - Only **Bluetooth LE** keyboards and mice work. Classic Bluetooth would need about 60 KB more RAM.
 - The browser is text only: no images and no JavaScript. Pages are capped at ~16 KB of text.
 - Documents open up to ~48 KB.
