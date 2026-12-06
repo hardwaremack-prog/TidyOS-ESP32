@@ -56,6 +56,45 @@ private:
 public:
   RealmBoard(uiWindow * p, Point pos) : Board(p, pos, Size(FW + PW + 2, FH + 2)) {}
 
+  // Save game / Load game (the buttons over the board): the whole game in one small file (about 4 KB)
+  struct SaveHead { uint32_t magic; int32_t level, gold[2], wood[2], ticks, kills, raidAt, wave, aiTick, wildAt, wildN; uint16_t su, sb; };
+  static std::string savePath() { return dataPath("realm.sav"); }
+  static bool haveSave() { FILE * f = fopen(savePath().c_str(), "rb"); if (f) fclose(f); return f != nullptr; }
+  bool saveGame() {
+    if (over) return false;
+    std::string p = savePath();
+    FILE * f = fopen(p.c_str(), "wb");
+    if (!f) return false;
+    SaveHead h = { 0x4D4C5232, level, { gold[0], gold[1] }, { wood[0], wood[1] }, ticks, kills, raidAt, wave, aiTick, wildAt, wildN, (uint16_t)sizeof(u), (uint16_t)sizeof(b) };
+    bool ok = fwrite(&h, sizeof(h), 1, f) == 1 && fwrite(u, sizeof(u), 1, f) == 1 && fwrite(b, sizeof(b), 1, f) == 1
+              && fwrite(map, sizeof(map), 1, f) == 1 && fwrite(occ, sizeof(occ), 1, f) == 1 && fwrite(res, sizeof(res), 1, f) == 1;
+    ok = (fclose(f) == 0) && ok;
+    if (!ok) remove(p.c_str());
+    return ok;
+  }
+  bool loadGame() {
+    FILE * f = fopen(savePath().c_str(), "rb");
+    if (!f) return false;
+    SaveHead h;
+    bool ok = fread(&h, sizeof(h), 1, f) == 1 && h.magic == 0x4D4C5232 && h.su == sizeof(u) && h.sb == sizeof(b);
+    if (ok) {                                           // (the head is checked before anything of this game is touched)
+      stopTimer();
+      ok = fread(u, sizeof(u), 1, f) == 1 && fread(b, sizeof(b), 1, f) == 1 && fread(map, sizeof(map), 1, f) == 1
+           && fread(occ, sizeof(occ), 1, f) == 1 && fread(res, sizeof(res), 1, f) == 1;
+      if (!ok) { fclose(f); newGame(); return false; }  // cut short: a fresh game, not half of each
+      level = h.level < 0 || h.level > 2 ? 1 : h.level;
+      gold[0] = h.gold[0]; gold[1] = h.gold[1]; wood[0] = h.wood[0]; wood[1] = h.wood[1];
+      ticks = h.ticks; kills = h.kills; raidAt = h.raidAt; wave = h.wave; aiTick = h.aiTick; wildAt = h.wildAt; wildN = h.wildN;
+      over = false; placing = -1; dragging = false; panelSig = -1;
+      for (int i = 0; i < NU; ++i) { u[i].sel = 0; if (u[i].type >= NUT) u[i].alive = false; }
+      for (int i = 0; i < NB; ++i) { b[i].sel = 0; if (b[i].type >= NBT) b[i].alive = false; }
+      startTimer(100);
+      repaint();
+    }
+    fclose(f);
+    return ok;
+  }
+
   // ---- the map
   bool inMap(int x, int y) const { return x >= 0 && y >= 0 && x < MW && y < MH; }
   bool walk(int x, int y) const { return inMap(x, y) && map[y][x] == GRASS && !occ[y][x]; }
