@@ -56,7 +56,7 @@ public:
   void newGame() override {
     memset(u, 0, sizeof(u)); memset(b, 0, sizeof(b)); memset(occ, 0, sizeof(occ)); memset(res, 0, sizeof(res));
     memset(map, GRASS, sizeof(map));
-    gold[0] = 200; wood[0] = 100; gold[1] = 300; wood[1] = 150;
+    gold[0] = 200; wood[0] = 100;   // (you start with a hall, a farm and two peasants, like them) gold[1] = 300; wood[1] = 150;
     ticks = 0; kills = 0; wave = 0; aiTick = 0; raidAt = 1800; over = false; placing = -1; dragging = false;
     // forests: a belt across the middle with gaps, clumps by each base, a few loose trees
     for (int i = 0; i < 150; ++i) {
@@ -71,7 +71,12 @@ public:
     clear(0, 12, 12, 10); clear(18, 0, 12, 10);
     auto mine = [&](int x, int y) { for (int j = 0; j < 2; ++j) for (int i = 0; i < 2; ++i) { map[y + j][x + i] = MINE; res[y + j][x + i] = 250; } };
     mine(8, 18); mine(20, 2);
+    // woods close to each town hall, so the first wood isn't a long walk
+    auto trees = [&](int x0, int y0, int w, int h) { for (int y = y0; y < y0 + h; ++y) for (int x = x0; x < x0 + w; ++x) if (inMap(x, y) && map[y][x] == GRASS) { map[y][x] = TREE; res[y][x] = 4 + esp_random() % 3; } };
+    trees(0, 13, 2, 9); trees(2, 21, 5, 1); trees(9, 13, 3, 2);          // yours: west edge, south edge, a copse to the north-east
+    trees(28, 0, 2, 9); trees(23, 0, 5, 1); trees(18, 7, 3, 2);          // theirs, the same
     addBld(HALL, 0, 2, 17, true);
+    addBld(FARM, 0, 5, 14, true);
     addBld(HALL, 1, 25, 2, true);
     addBld(BARRACKS, 1, 22, 6, true);
     addBld(FARM, 1, 27, 7, true);
