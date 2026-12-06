@@ -737,7 +737,7 @@ void musicQuickPause()
   if (!s_qPlaying.empty() && !s_qPaused) { screenMedia("p"); s_qPaused = true; }
 }
 
-// the games' music bar: MP3 / MIDI (play or pause), Next, volume
+// the games' music bar: Music (play or pause: any song, mp3, opus or MIDI), Next, volume
 std::string musicQuickToggle(bool midi)
 {
   if (MusicApp::inst) {
@@ -750,8 +750,8 @@ std::string musicQuickToggle(bool midi)
   bool same = !s_qPlaying.empty() && s_qMidiBtn == midi;
   if (same && !s_qPaused) { screenMedia("p"); s_qPaused = true; return "Music paused."; }
   if (same && s_qPaused)  { screenMedia("r"); s_qPaused = false; return "Music: " + baseName(s_qPlaying); }
-  // MP3: a song that isn't MIDI from the Music folder; only when there are none, a MIDI song instead
-  std::string p = midi ? randomSong(mediaFolder(true), "", true) : randomSong(mediaFolder(false), "", false, true);
+  // Music: any song in the Music folder - mp3, opus, MIDI, mixed; with none there, the card's MIDI folder
+  std::string p = midi ? randomSong(mediaFolder(true), "", true) : randomSong(mediaFolder(false), "", false);
   if (p.empty() && !midi) p = randomSong(mediaFolder(true), "", true);
   if (p.empty()) return midi ? "No .mid files in the MIDI folder on the card." : "No music in the Music folder on the card.";
   s_qMidiBtn = midi;
@@ -762,9 +762,8 @@ std::string musicQuickToggle(bool midi)
 std::string musicQuickNext()
 {
   if (MusicApp::inst) { auto m = (MusicApp *)MusicApp::inst; m->skip(1); return m->playing.empty() ? "" : "Music: " + baseName(m->playing); }
-  if (s_qPlaying.empty()) return "Press MP3 or MIDI first.";
-  bool m = isMidiFile(s_qPlaying.c_str());
-  std::string n = randomSong(dirOf(s_qPlaying), baseName(s_qPlaying), m, !m);
+  if (s_qPlaying.empty()) return "Press Music first.";
+  std::string n = randomSong(dirOf(s_qPlaying), baseName(s_qPlaying), false);   // any kind, from the same folder
   if (n.empty()) return "No other songs there.";
   if (!quickPlayFile(n)) return NO_ROOM;
   return "Music: " + baseName(n);

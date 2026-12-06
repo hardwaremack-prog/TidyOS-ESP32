@@ -864,7 +864,7 @@ public:
           gMusicNextReq = false;
           musicQuickNext();
         }
-        if (m_tick % 10 == 0) musicQuickTick();     // the desktop's MP3 button: on to the next song when one ends
+        if (m_tick % 10 == 0) musicQuickTick();     // the desktop's Music button: on to the next song when one ends
 #endif
 #ifdef TIDYOS_HTML5                                 // (the monitor edition has no IRAM to spare for sleep code)
         if (gSleepReq) {
