@@ -52,12 +52,12 @@ private:
   int panelSig = -1;
   // the ICBM (a tower of yours, 1900 gold): aim with a crosshair, then a missile flies, strikes, and a
   // mushroom cloud goes up. Everything near the blast - anyone's people, buildings, trees - is hit.
-  static const int NUKE_GOLD = 1900, NUKE_R = 52, NK_FLY = 16, NK_BOOM = 36;
+  static const int NUKE_GOLD = 1900, NUKE_R = 52, NK_FLY = 70, NK_BOOM = 60;   // (ticks of 0.1 s: a 7-second flight)
   int nukeAim = -1, aimX = 0, aimY = 0;                 // a tower waiting for a target; the crosshair
   int nkT = 0, nkX0 = 0, nkY0 = 0, nkX1 = 0, nkY1 = 0;  // in flight
   int boomT = 0, boomX = 0, boomY = 0;                  // the strike and its cloud
   Rect aimRect() const { return Rect(aimX - NUKE_R - 2, aimY - NUKE_R - 2, aimX + NUKE_R + 2, aimY + NUKE_R + 2); }
-  Rect flyRect() const { return Rect(imin(nkX0, nkX1) - 8, imax(0, imin(nkY0, nkY1) - 44), imax(nkX0, nkX1) + 8, imax(nkY0, nkY1) + 8); }
+  Rect flyRect() const { return Rect(imin(nkX0, nkX1) - 8, imax(0, imin(nkY0, nkY1) - 96), imax(nkX0, nkX1) + 8, imax(nkY0, nkY1) + 8); }
   Rect boomRect() const { return Rect(boomX - NUKE_R - 6, boomY - 100, boomX + NUKE_R + 6, boomY + NUKE_R + 6); }
   void launch(int x, int y) {
     Bld & t = b[nukeAim];
@@ -96,9 +96,9 @@ private:
       cv->drawLine(ox + aimX, oy + aimY - NUKE_R, ox + aimX, oy + aimY - 4); cv->drawLine(ox + aimX, oy + aimY + 4, ox + aimX, oy + aimY + NUKE_R);
     }
     if (nkT) {                                          // the missile: up in an arc and down on the target
-      auto at = [&](int f, int & mx, int & my) { mx = nkX0 + (nkX1 - nkX0) * f / NK_FLY; my = nkY0 + (nkY1 - nkY0) * f / NK_FLY - 40 * 4 * f * (NK_FLY - f) / (NK_FLY * NK_FLY); };
+      auto at = [&](int f, int & mx, int & my) { mx = nkX0 + (nkX1 - nkX0) * f / NK_FLY; my = nkY0 + (nkY1 - nkY0) * f / NK_FLY - 90 * 4 * f * (NK_FLY - f) / (NK_FLY * NK_FLY); };   // a high, slow arc
       int f = NK_FLY - nkT, mx, my, tx, ty;
-      at(f, mx, my); at(imax(0, f - 3), tx, ty);
+      at(f, mx, my); at(imax(0, f - 8), tx, ty);
       cv->setPenColor(T.shadow); cv->drawLine(ox + tx, oy + ty, ox + mx, oy + my);        // smoke trail
       cv->setBrushColor(T.text); cv->fillEllipse(ox + mx, oy + my, 6, 6);
       cv->setPenColor(T.accent); cv->drawEllipse(ox + mx, oy + my, 9, 9);
@@ -111,7 +111,7 @@ private:
         cv->setBrushColor(f & 1 ? T.win : T.accent); cv->fillEllipse(cx, cy, r * 2, r * 2);
         cv->setPenColor(T.text); cv->drawEllipse(cx, cy, r * 2, r * 2);
       } else {                                          // the mushroom cloud rising
-        int rise = imin(60, (f - 6) * 4), cw = 30 + imin(30, (f - 6) * 2);
+        int rise = imin(60, (f - 6) * 2), cw = 30 + imin(30, f - 6);            // rising slowly
         cv->setBrushColor(T.shadow); cv->fillEllipse(cx, cy, NUKE_R * 2, 20);                  // scorched ground
         cv->setBrushColor(T.face);  cv->fillRectangle(cx - 6, cy - rise, cx + 6, cy);          // the stem
         cv->setPenColor(T.text); cv->drawLine(cx - 6, cy - rise, cx - 6, cy); cv->drawLine(cx + 6, cy - rise, cx + 6, cy);
@@ -592,12 +592,21 @@ public:
       }
     }
     for (int i = 0; i < NB; ++i) if (b[i].alive && b[i].side == 1) { if (b[i].type == BARRACKS) ++barr; if (b[i].type == HALL) ++hall; }
-    if (hall && !barr && gold[1] >= 120) {              // barracks knocked down: put up new ones (they used to give up here)
-      for (int t = 0; t < 40; ++t) {
+    // barracks knocked down: a peon walks over and builds new ones, like you would (stop it, and they wait)
+    bool going = false;
+    for (int i = 0; i < NU; ++i) if (u[i].alive && u[i].side == 1 && u[i].state == BUILDGO && u[i].bt == BARRACKS) going = true;
+    if (hall && !barr && !going && gold[1] >= 120) {
+      int pe = -1;
+      for (int i = 0; i < NU; ++i) if (u[i].alive && u[i].side == 1 && isWorker(u[i].type)) { pe = i; break; }
+      for (int t = 0; pe >= 0 && t < 40; ++t) {
         int x = 18 + esp_random() % 10, y = 1 + esp_random() % 9;
         bool ok = true;
         for (int j = 0; j < 2; ++j) for (int q = 0; q < 2; ++q) if (!walk(x + q, y + j)) ok = false;
-        if (ok) { gold[1] -= 120; wood[1] = imax(0, wood[1] - 60); addBld(BARRACKS, 1, x, y, true); break; }
+        if (ok) {
+          gold[1] -= 120; wood[1] = imax(0, wood[1] - 60);
+          Unit & k = u[pe]; k.state = BUILDGO; k.bt = BARRACKS; k.bx = x; k.by = y; k.nx = -1; k.carry = 0;
+          break;
+        }
       }
     }
     for (int i = 0; i < NB; ++i) if (b[i].alive && b[i].side == 1 && built(i)) {
