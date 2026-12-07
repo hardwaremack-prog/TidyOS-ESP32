@@ -595,7 +595,7 @@ static void drawDeskPanel(Canvas * cv)
   cv->drawText(&FONT_std_14, x, y, b);
 #ifdef TIDYOS_HTML5
   {                                                          // MP3, volume - / +, next: evenly between the time and the drop box
-    int left = x + clockW, right = r.X2 - 106;
+    int left = x + clockW, right = r.X2 - 76;
     const int D = 17, mw = 42, by = r.Y1 + 10;               // round buttons (Music a pill), 17 px: an odd size draws a round circle
     int g = imax(2, (right - left - (mw + 3 * D)) / 5);
     int bx = left + g + imax(0, (right - left - (mw + 3 * D) - 5 * g) / 2);
@@ -627,20 +627,20 @@ static void drawDeskPanel(Canvas * cv)
     cv->setBrushColor(T.win);
   }
   {                                                          // the drop box, right of the time
-    int bx1 = r.X2 - 106, by1 = r.Y1 + 6, bx2 = r.X2 - 8, by2 = r.Y1 + 34;
+    int bx1 = r.X2 - 72, by1 = r.Y1 + 6, bx2 = r.X2 - 8, by2 = r.Y1 + 34;   // small: files can be dropped anywhere on the page
     cv->setPenColor(T.text);
     for (int k = bx1; k < bx2; k += 6) { cv->drawLine(k, by1, imin(k + 3, bx2), by1); cv->drawLine(k, by2, imin(k + 3, bx2), by2); }
     for (int k = by1; k < by2; k += 6) { cv->drawLine(bx1, k, bx1, imin(k + 3, by2)); cv->drawLine(bx2, k, bx2, imin(k + 3, by2)); }
     if (panNoteOn()) {                                       // what a music button just did
       char l2[100]; strlcpy(l2, s_panNote2, sizeof(l2));
-      while (strlen(l2) > 3 && cv->textExtent(&FONT_std_12, l2) > bx2 - bx1 - 10) { l2[strlen(l2) - 4] = 0; strlcat(l2, "...", sizeof(l2)); }
+      while (strlen(l2) > 3 && cv->textExtent(&FONT_std_12, l2) > bx2 - bx1 - 7) { l2[strlen(l2) - 4] = 0; strlcat(l2, "...", sizeof(l2)); }
       cv->setPenColor(T.accent);
-      cv->drawText(&FONT_std_12, bx1 + 6, by1 + 1, s_panNote1);
+      cv->drawText(&FONT_std_12, bx1 + 4, by1 + 1, s_panNote1);
       cv->setPenColor(T.text);
-      cv->drawText(&FONT_std_12, bx1 + 6, by1 + 14, l2);
+      cv->drawText(&FONT_std_12, bx1 + 4, by1 + 14, l2);
     } else {
-      cv->drawText(&FONT_std_12, bx1 + 6, by1 + 1, "Drop files here");
-      cv->drawText(&FONT_std_12, bx1 + 6, by1 + 14, gSDMounted ? "for (SD) card" : "(needs SD card)");
+      cv->drawText(&FONT_std_12, bx1 + 4, by1 + 1, "Drop files");
+      cv->drawText(&FONT_std_12, bx1 + 4, by1 + 14, gSDMounted ? "here (SD)" : "(needs SD)");
     }
   }
 #endif

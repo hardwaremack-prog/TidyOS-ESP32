@@ -592,12 +592,21 @@ public:
       }
     }
     for (int i = 0; i < NB; ++i) if (b[i].alive && b[i].side == 1) { if (b[i].type == BARRACKS) ++barr; if (b[i].type == HALL) ++hall; }
-    if (hall && !barr && gold[1] >= 120) {              // barracks knocked down: put up new ones (they used to give up here)
-      for (int t = 0; t < 40; ++t) {
+    // barracks knocked down: a peon walks over and builds new ones, like you would (stop it, and they wait)
+    bool going = false;
+    for (int i = 0; i < NU; ++i) if (u[i].alive && u[i].side == 1 && u[i].state == BUILDGO && u[i].bt == BARRACKS) going = true;
+    if (hall && !barr && !going && gold[1] >= 120) {
+      int pe = -1;
+      for (int i = 0; i < NU; ++i) if (u[i].alive && u[i].side == 1 && isWorker(u[i].type)) { pe = i; break; }
+      for (int t = 0; pe >= 0 && t < 40; ++t) {
         int x = 18 + esp_random() % 10, y = 1 + esp_random() % 9;
         bool ok = true;
         for (int j = 0; j < 2; ++j) for (int q = 0; q < 2; ++q) if (!walk(x + q, y + j)) ok = false;
-        if (ok) { gold[1] -= 120; wood[1] = imax(0, wood[1] - 60); addBld(BARRACKS, 1, x, y, true); break; }
+        if (ok) {
+          gold[1] -= 120; wood[1] = imax(0, wood[1] - 60);
+          Unit & k = u[pe]; k.state = BUILDGO; k.bt = BARRACKS; k.bx = x; k.by = y; k.nx = -1; k.carry = 0;
+          break;
+        }
       }
     }
     for (int i = 0; i < NB; ++i) if (b[i].alive && b[i].side == 1 && built(i)) {
