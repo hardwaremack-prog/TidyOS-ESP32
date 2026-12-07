@@ -1,6 +1,6 @@
 {
   "name": "TidyOS for ESP32 (HTML5)",
-  "version": "3.5.9",
+  "version": "3.5.10",
   "new_install_prompt_erase": true,
   "builds": [
     {
@@ -30,9 +30,9 @@
     }
   ],
   "tidyos": {
-    "version": "3.5.9",
+    "version": "3.5.10",
     "app": "firmware/parts-html5/tidyos.bin",
-    "size": 2594368,
-    "sha256": "f770dd774f9e105c39bc15399238f7312c63baf265cf976a5df85f2bf06a1b9c"
+    "size": 2594560,
+    "sha256": "376263d55f4ce407d7f55f9e900ae46a52bc4b9b30146591ae7e5d69d2f8c573"
   }
 }
