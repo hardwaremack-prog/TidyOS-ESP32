@@ -456,70 +456,70 @@ void bringToFront(uiFrame * f)
 
 // ====================================================================== desktop
 
-static const char * ART_CALC[16] = {
+static const char * const ART_CALC[16] = {
   "..############..", "..#wwwwwwwwww#..", "..#waaaaaaaaw#..", "..#waaaaaaaaw#..",
   "..#wwwwwwwwww#..", "..#w##w##w##w#..", "..#w##w##w##w#..", "..#wwwwwwwwww#..",
   "..#w##w##w##w#..", "..#w##w##w##w#..", "..#wwwwwwwwww#..", "..#w##w##waaw#..",
   "..#w##w##waaw#..", "..#wwwwwwwwww#..", "..############..", "................" };
-static const char * ART_NEAT[16] = {
+static const char * const ART_NEAT[16] = {
   "..#########.....", "..#wwwwwww##....", "..#wwwwwww#w#...", "..#wwwwwww####..",
   "..#wwwwwwwwwww#.", "..#wa#######aw#.", "..#wwwwwwwwwww#.", "..#w########ww#.",
   "..#wwwwwwwwwww#.", "..#w#########w#.", "..#wwwwwwwwwww#.", "..#w######wwww#.",
   "..#wwwwwwwwwww#.", "..#wwwwwwwwwww#.", "..#############.", "................" };
-static const char * ART_TIDY[16] = {
+static const char * const ART_TIDY[16] = {
   "################", "#aaaa#aaaa#aaaa#", "################", "#wwww#wwww#wwww#",
   "#wwww#wwww#wwww#", "################", "#wwww#wwww#wwww#", "#wwww#wwww#wwww#",
   "################", "#wwww#wwww#wwww#", "#wwww#wwww#wwww#", "################",
   "#wwww#wwww#wwww#", "#wwww#wwww#wwww#", "################", "................" };
-static const char * ART_READY[16] = {
+static const char * const ART_READY[16] = {
   "################", "#wwwwwwwwwwwwww#", "#w###wwwwwwwwww#", "#w#a#w########w#",
   "#w###wwwwwwwwww#", "#wwwwwwwwwwwwww#", "#w###wwwwwwwwww#", "#w#a#w########w#",
   "#w###wwwwwwwwww#", "#wwwwwwwwwwwwww#", "#w###wwwwwwwwww#", "#w#w#w########w#",
   "#w###wwwwwwwwww#", "#wwwwwwwwwwwwww#", "################", "................" };
-static const char * ART_FILES[16] = {
+static const char * const ART_FILES[16] = {
   "................", "................", ".#####..........", "#ggggg#.........",
   "#gggggg#########", "#gggggggggggggg#", "################", "#wwwwwwwwwwwwww#",
   "#gggggggggggggg#", "#gggggggggggggg#", "#gggggggggggggg#", "#gggggggggggggg#",
   "#gggggggggggggg#", "################", "................", "................" };
-static const char * ART_GEAR[16] = {
+static const char * const ART_GEAR[16] = {
   "......####......", "......#gg#......", "..##.#gggg#.##..", "..#g#gggggg#g#..",
   "...#gggggggg#...", "..#ggg####ggg#..", "###gg#wwww#gg###", "#ggg#wwwwww#ggg#",
   "#ggg#wwwwww#ggg#", "###gg#wwww#gg###", "..#ggg####ggg#..", "...#gggggggg#...",
   "..#g#gggggg#g#..", "..##.#gggg#.##..", "......#gg#......", "......####......" };
-static const char * ART_SYS[16] = {
+static const char * const ART_SYS[16] = {
   "################", "#aaaaaaaaaaaaaa#", "#awwwaaaaaaaaaa#", "#aaaaaaaaaaaaaa#",
   "#awwwwwwaaaaaaa#", "#aaaaaaaaaaaaaa#", "#awwwwaaaaaaaaa#", "#aaaaaaaaaaaaaa#",
   "#aaaaaaaaaaaaaa#", "################", "......####......", "......#gg#......",
   "....########....", "....#gggggg#....", "....########....", "................" };
 
-static const char * ART_MSG[16] = {
+static const char * const ART_MSG[16] = {
   "................", ".##############.", "#wwwwwwwwwwwwww#", "#wwwwwwwwwwwwww#",
   "#ww#########www#", "#wwwwwwwwwwwwww#", "#ww######wwwwww#", "#wwwwwwwwwwwwww#",
   "#wwwwwwwwwwwwww#", ".######ww######.", "......#ww#......", ".......#w#......",
   "........##......", "................", "................", "................" };
 
-static const char * ART_PING[16] = {
+static const char * const ART_PING[16] = {
   "................", "..w..........w..", ".w..w......w..w.", "w..w...##...w..w",
   "w.w...#ww#...w.w", "w.w...#ww#...w.w", "w..w...##...w..w", ".w..w..##..w..w.",
   "..w....##....w..", ".......##.......", "......#gg#......", ".....#gggg#.....",
   "....#gggggg#....", "...##########...", "................", "................" };
 
-static const char * ART_DOODLE[16] = {
+static const char * const ART_DOODLE[16] = {
   "................", "..############..", ".#wwwwwwwwwww#..", ".#ww##wwwwww##..", ".#w#ww#wwww#a#..", ".#w#ww#www#a#w..",
   ".#ww##wwww#a#w..", ".#wwwwwww#a#ww..", ".#wwwwww#a#www..", ".#wgggw##a#www..", ".#wgggw#g#wwww..", ".#wwwww##wwwww..",
   ".#wwwwwwwwwwww..", "..############..", "................", "................" };
 
-static const char * ART_PICS[16] = {
+static const char * const ART_PICS[16] = {
   "................", ".##############.", ".#wwwwwwwwwwww#.", ".#wwwwwwwwaaww#.", ".#wwwwwwwwaaww#.", ".#wwwwwwwwwwww#.",
   ".#wwww#wwwwwww#.", ".#www###wwwwww#.", ".#ww#####w#www#.", ".#w#######g#ww#.", ".##########gg##.", ".#gggggggggggg#.",
   ".##############.", "................", "................", "................" };
 
-static const char * ART_MUSIC[16] = {
+static const char * const ART_MUSIC[16] = {
   "................", "......#######...", "......#aaaaa#...", "......#######...", "......#.....#...", "......#.....#...",
   "......#.....#...", "......#.....#...", "....###...###...", "...####..####...", "...####..####...", "....##....##....",
   "................", "................", "................", "................" };
 
-static const char * ART_SHOT[16] = {
+static const char * const ART_SHOT[16] = {
   "................",
   "................",
   "....#####.......",
@@ -538,7 +538,7 @@ static const char * ART_SHOT[16] = {
   "................",
 };
 
-static const char * ART_CLOCK[16] = {
+static const char * const ART_CLOCK[16] = {
   ".......##.......",
   "....########....",
   "...##wwwwww##...",
@@ -557,7 +557,7 @@ static const char * ART_CLOCK[16] = {
   ".......##.......",
 };
 
-static const char * ART_LOCK[16] = {
+static const char * const ART_LOCK[16] = {
   "................",
   "......####......",
   ".....#....#.....",
@@ -576,7 +576,7 @@ static const char * ART_LOCK[16] = {
   "................",
 };
 
-static const char * ART_HTMLG[16] = {
+static const char * const ART_HTMLG[16] = {
   "################",
   "#aaaaaaaaaaaa#w#",
   "################",
@@ -595,7 +595,7 @@ static const char * ART_HTMLG[16] = {
   "................",
 };
 
-static const char * ART_HTMLP[16] = {
+static const char * const ART_HTMLP[16] = {
   "################",
   "#aaaaaaaaaaaa#w#",
   "################",
@@ -614,7 +614,7 @@ static const char * ART_HTMLP[16] = {
   "................",
 };
 
-static const char * ART_CLOUD[16] = {
+static const char * const ART_CLOUD[16] = {
   "................",
   "................",
   "......####......",
@@ -633,29 +633,29 @@ static const char * ART_CLOUD[16] = {
   "................",
 };
 
-static const char * ART_NIC[16] = {
+static const char * const ART_NIC[16] = {
   "................", ".##############.", ".#gggggggggggg#.", ".#g####ggwwwwg#.", ".#g#aa#ggw##wg#.", ".#g#aa#ggw##wg#.",
   ".#g####ggwwwwg#.", ".#gggggggggggg#.", ".#gg#g#g#g#ggg#.", ".##############.", "..a.a.a.a.a.a...", "..a.a.a.a.a.a...",
   "................", "...#...#...#....", "..#.#.#.#.#.#...", ".#...#...#...#.." };
 
-static const char * ART_SCAN[16] = {
+static const char * const ART_SCAN[16] = {
   "................", "......#####.....", "....##wwwww##...", "...#wwwww#www#..", "..#wwwww#wwwww#.", "..#wwww#wwwwww#.",
   ".#wwwww#waawww#.", ".#wwwwwwwaawww#.", ".#wwwwwwwwwwww#.", "..#wawwwwwwww#..", "..#wwwwwwwaw#...", "...#wwwwwwww#...",
   "....##wwwww##...", "......#####.....", "................", "................" };
 
-static const char * ART_SD[16] = {
+static const char * const ART_SD[16] = {
   "................", "...#########....", "...#a#a#a#a##...", "...#a#a#a#a#w#..",
   "...#wwwwwwwwww#.", "...#wwwwwwwwww#.", "...#wggggggggw#.", "...#wgwwwwwwgw#.",
   "...#wgw##wwwgw#.", "...#wgwwwwwwgw#.", "...#wggggggggw#.", "...#wwwwwwwwww#.",
   "...#wwwwwwwwww#.", "...############.", "................", "................" };
 
-static const char * ART_GAMES[16] = {
+static const char * const ART_GAMES[16] = {
   "................", "................", "................", "...##########...",
   "..#gggggggggg#..", ".#gg#gggggggag#.", ".#g###ggggagga#.", ".#gg#ggggggaag#.",
   ".#ggggg##gggggg#", ".#gggg#..#ggggg#", "..####....#####.", "................",
   "................", "................", "................", "................" };
 
-static const char * ART_RUGGED[16] = {
+static const char * const ART_RUGGED[16] = {
   ".......##.......", "......#gg#......", ".....#gggg#.....", "....#gg##gg#....",
   "...#gg#aa#gg#...", "..#gg#aaaa#gg#..", ".#gg#aaaaaa#gg#.", "#ggg#aaaaaa#ggg#",
   "#ggg#aaaaaa#ggg#", "#gggg######gggg#", "#gggggggggggggg#", "#gggggg##gggggg#",
@@ -663,7 +663,7 @@ static const char * ART_RUGGED[16] = {
 
 struct DeskIcon {
   const char *  label;
-  const char ** art;      // pixel art, or nullptr for a glyph tile
+  const char * const * art;      // pixel art, or nullptr for a glyph tile
   const char *  glyph;
   void (*open)();
 };
@@ -903,7 +903,8 @@ public:
                                              (unsigned)(millis() / 1000), (unsigned)(gHeapSnap / 1024), (unsigned)(ramBiggest() / 1024),
                                              WiFi.status() == WL_CONNECTED ? "on home Wi-Fi" : "not on home Wi-Fi",
                                              screenApOn() ? WiFi.softAPgetStationNum() : 0, screenViewer() ? "on" : "off");
-        repaint(Rect(0, SCREEN_H - BAR_H, SCREEN_W - 1, SCREEN_H - 1));
+        if (m_tick % 300 == 120) logStacks();
+                repaint(Rect(0, SCREEN_H - BAR_H, SCREEN_W - 1, SCREEN_H - 1));
         {
           // refresh the welcome / pairing hint only when something changed
           std::string sig = inputStatus() + char('0' + inputKeyboards()) + char('0' + inputMice()) + (gSet.ssid.length() ? "w" : "-") + (netConnected() ? "c" : "-");

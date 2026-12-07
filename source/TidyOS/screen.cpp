@@ -53,7 +53,8 @@ static uint16_t      s_chk[SCREEN_H * SCR_PIECES];   // 0 = the browser hasn't g
 static int           s_scanY = 0;                    // the next scan starts here (every row gets its turn)
 static uint32_t      s_apSince = 0, s_connSince = 0;
 static char          s_sentHome[80];      // last "home Wi-Fi" address sent to this browser
-static char          s_mediaQ[4][300];    // media commands waiting for the page (small ring)
+static char *        s_mediaQ[4];         // media commands waiting for the page (small ring; each borrowed, byte 0 = 9)
+static char *        s_mqCur = nullptr;   // the one being sent
 static volatile uint8_t s_mqW = 0, s_mqR = 0;
 static portMUX_TYPE  s_mqMux = portMUX_INITIALIZER_UNLOCKED;
 static volatile int  s_mState = -1, s_mPos = 0, s_mDur = 0;
@@ -601,8 +602,13 @@ static bool pollInput(WiFiClient & c)
     else if (len == 127) return false;
     uint8_t mask[4] = { 0, 0, 0, 0 };
     if ((h[1] & 128) && !readExact(c, mask, 4)) return false;
-    static uint8_t p[1100];                        // replies from the page (Git-Store lists) can be long
-    size_t keep = std::min(len, sizeof(p));
+    // keys and mouse moves are a few bytes: a small fixed buffer; the rare long reply from the page
+    // (Git-Store lists, news) borrows memory just while it's handled (was 1.1 KB kept for good)
+    static uint8_t small[73];
+    uint8_t * p = small; size_t cap = sizeof(small) - 1;
+    struct Fr { uint8_t * q; ~Fr() { free(q); } } fr{ nullptr };
+    if (len > cap) { size_t want = std::min(len, (size_t)1100); fr.q = (uint8_t *)malloc(want + 1); if (fr.q) { p = fr.q; cap = want; } }
+    size_t keep = std::min(len, cap);
     if (!readExact(c, p, keep)) return false;
     for (size_t i = keep; i < len; ++i) { uint8_t junk; if (!readExact(c, &junk, 1)) return false; }
     for (size_t i = 0; i < keep; ++i) p[i] ^= mask[i & 3];
@@ -617,15 +623,15 @@ static bool pollInput(WiFiClient & c)
       case 10: gRestartReq = true; break;
       case 11: gSleepReq = true; break;
       case 12: { char t[65]; size_t n = std::min(keep - 1, sizeof(t) - 1); memcpy(t, p + 1, n); t[n] = 0; deskWeatherFromPage(t); break; }   // weather, looked up by the page
-      case 13: { p[keep < sizeof(p) ? keep : sizeof(p) - 1] = 0; storeFromPage((const char *)p + 1); break; }   // Git-Store reply
+      case 13: { p[keep] = 0; storeFromPage((const char *)p + 1); break; }   // Git-Store reply
       case 15: deskDropStart(keep >= 5 ? p[1] | (p[2] << 8) : -1, keep >= 5 ? p[3] | (p[4] << 8) : -1); break;                                                                  // files dropped on the page
-      case 16: { p[keep < sizeof(p) ? keep : sizeof(p) - 1] = 0; deskDropped((const char *)p + 1); break; }
-      case 18: { p[keep < sizeof(p) ? keep : sizeof(p) - 1] = 0; deskCityTempsFromPage((const char *)p + 1); break; } // Moscow, LA, Tokyo
-      case 17: { p[keep < sizeof(p) ? keep : sizeof(p) - 1] = 0; deskTempsFromPage((const char *)p + 1); break; } // temperatures, last 4 days
-      case 14: { p[keep < sizeof(p) ? keep : sizeof(p) - 1] = 0; deskNewsFromPage((const char *)p + 1); break; } // news headlines
+      case 16: { p[keep] = 0; deskDropped((const char *)p + 1); break; }
+      case 18: { p[keep] = 0; deskCityTempsFromPage((const char *)p + 1); break; } // Moscow, LA, Tokyo
+      case 17: { p[keep] = 0; deskTempsFromPage((const char *)p + 1); break; } // temperatures, last 4 days
+      case 14: { p[keep] = 0; deskNewsFromPage((const char *)p + 1); break; } // news headlines
       case 19: if (keep >= 2) updateRelayProgress(p[1]); break;
       case 25: gMusicNextReq = true; break;
-      case 26: { p[keep < sizeof(p) ? keep : sizeof(p) - 1] = 0; deskStocksFromPage((const char *)p + 1); break; } // stock prices
+      case 26: { p[keep] = 0; deskStocksFromPage((const char *)p + 1); break; } // stock prices
       case 5: inputWebReleaseAll(); break;
       case 6: if (keep >= 5) netSetClockFrom(p[1] | (p[2] << 8) | (p[3] << 16) | ((uint32_t)p[4] << 24)); break;
       case 8: if (keep >= 6) { s_mState = p[1] == 255 ? -1 : p[1]; s_mPos = p[2] | (p[3] << 8); s_mDur = p[4] | (p[5] << 8); } break;
@@ -968,13 +974,15 @@ static void screenTask(void *)
         static const uint8_t hb = 10;
         wsQueue(&hb, 1);
       }
-      while (s_view && s_mqR != s_mqW && outPending() == 0) {
-        static uint8_t mm[224];
-        const char * cmd = s_mediaQ[s_mqR % 4];
-        size_t n = strlen(cmd);
-        mm[0] = 9; memcpy(mm + 1, cmd, n);
-        if (!wsQueue(mm, n + 1)) break;
-        s_mqR++;
+      while (s_view && (s_mqCur || s_mqR != s_mqW) && outPending() == 0) {
+        if (!s_mqCur) {
+          portENTER_CRITICAL(&s_mqMux);
+          if (s_mqR != s_mqW) { s_mqCur = s_mediaQ[s_mqR % 4]; s_mediaQ[s_mqR % 4] = nullptr; s_mqR++; }
+          portEXIT_CRITICAL(&s_mqMux);
+          if (!s_mqCur) continue;
+        }
+        if (!wsQueue((const uint8_t *)s_mqCur, strlen(s_mqCur))) break;
+        free(s_mqCur); s_mqCur = nullptr;
         if (!flushOut(s_ws)) break;
       }
       if (s_view && !flushOut(s_ws)) { dropViewer(); Serial.println("[TidyOS] browser stopped receiving"); }
@@ -1005,11 +1013,16 @@ bool screenViewer() { return s_view; }
 
 void screenMedia(const std::string & cmd)
 {
+  size_t n = std::min(cmd.size(), (size_t)299);
+  char * m = (char *)malloc(n + 2), * old = nullptr;
+  if (!m) return;
+  m[0] = 9; memcpy(m + 1, cmd.data(), n); m[n + 1] = 0;  // (ready to send: the page's "media" message)
   portENTER_CRITICAL(&s_mqMux);
-  if ((uint8_t)(s_mqW - s_mqR) >= 4) s_mqR++;           // full: drop the oldest
-  strlcpy(s_mediaQ[s_mqW % 4], cmd.c_str(), sizeof(s_mediaQ[0]));
+  if ((uint8_t)(s_mqW - s_mqR) >= 4) { old = s_mediaQ[s_mqR % 4]; s_mediaQ[s_mqR % 4] = nullptr; s_mqR++; }   // full: drop the oldest
+  s_mediaQ[s_mqW % 4] = m;
   s_mqW++;
   portEXIT_CRITICAL(&s_mqMux);
+  free(old);
 }
 
 void screenMediaState(int & state, int & pos, int & dur) { state = s_mState; pos = s_mPos; dur = s_mDur; }
