@@ -72,9 +72,11 @@ jobs:
           E=.pio/build/nodemcu-32s-html5/firmware.elf
           $B/xtensa-esp32-elf-size -A $E | egrep 'dram0|iram0|flash|bss|data|Total'
           echo "=== biggest RAM (.bss/.data) symbols ==="
-          $B/xtensa-esp32-elf-nm -S -C --size-sort $E | egrep '^3ff' | tail -60 | cut -c1-120
-          echo "=== total RAM by source file (static) ==="
-          $B/xtensa-esp32-elf-nm -S -l $E 2>/dev/null | egrep '^3ff' | awk '{n=strtonum("0x"$2); f=$NF; sub(/:.*/,"",f); sub(/.*\//,"",f); t[f]+=n} END{for(k in t) print t[k], k}' | sort -n | tail -25
-          echo "=== biggest flash symbols ==="
-          $B/xtensa-esp32-elf-nm -S -C --size-sort $E | egrep ' [rR] ' | tail -15
+          $B/xtensa-esp32-elf-nm -S -C --size-sort $E | egrep '^3ff' | tail -150 | cut -c1-110
+          echo "=== .data only (initialised RAM: costs flash too) ==="
+          $B/xtensa-esp32-elf-nm -S -C --size-sort $E | egrep '^3ff[0-9a-f]+ [0-9a-f]+ [dD] ' | tail -70 | cut -c1-110
+          echo "=== biggest rodata (flash) ==="
+          $B/xtensa-esp32-elf-nm -S -C --size-sort $E | egrep '^3f4' | tail -70 | cut -c1-110
+          echo "=== biggest code (flash) ==="
+          $B/xtensa-esp32-elf-nm -S -C --size-sort $E | egrep '^40[0-9a-f]+ [0-9a-f]+ [tTwW] ' | tail -90 | cut -c1-130
           ls -l .pio/build/nodemcu-32s-html5/firmware.bin
