@@ -892,7 +892,7 @@ public:
     if (x >= FW) {                                    // the panel
       for (int k = 0; k < nbtn; ++k) if (btns[k].r.X1 - cr().X1 <= x && x <= btns[k].r.X2 - cr().X1 && btns[k].r.Y1 - cr().Y1 <= y && y <= btns[k].r.Y2 - cr().Y1) {
         int w = btns[k].what;
-        if (w >= 200) { int t = w - 200; if (gold[0] >= bi(t).gold && wood[0] >= bi(t).wood) { placing = t; report("Click a clear spot for it - Esc cancels."); } else report("Not enough gold or wood yet."); }
+        if (w >= 200 && w < 300) { int t = w - 200; if (gold[0] >= bi(t).gold && wood[0] >= bi(t).wood) { placing = t; report("Click a clear spot for it - Esc cancels."); } else report("Not enough gold or wood yet."); }
         else if (w == 300) {
           if (gold[0] < NUKE_GOLD) report("An ICBM costs 1900 gold.");
           else if (nkT || boomT) report("Wait for the last one to land.");
