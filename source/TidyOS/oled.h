@@ -362,7 +362,9 @@ static void drawEarthPage()
 {
   float decl, subLon; sunPosition(time(nullptr), decl, subLon);
   float sd = sinf(decl), cd = cosf(decl);
-  static float cosCol[128];
+  float * cosCol = (float *)malloc(128 * sizeof(float));   // (borrowed for the drawing: was 512 bytes kept for good)
+  if (!cosCol) return;
+  struct Fr { float * q; ~Fr() { free(q); } } fr{ cosCol };
   for (int x = 0; x < 128; x++) cosCol[x] = cosf(((-180 + (x + 0.5f) * 360 / 128) - subLon) * (float)M_PI / 180);
   for (int y = 0; y < 64; y++) {
     float lat = (WORLD_TOP - (y + 0.5f) * (WORLD_TOP - WORLD_BOTTOM) / 64) * (float)M_PI / 180, a = sinf(lat) * sd, b = cosf(lat) * cd;
