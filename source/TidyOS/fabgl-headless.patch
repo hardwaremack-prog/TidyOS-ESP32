@@ -110,3 +110,14 @@
    }
  
  }
+--- /tmp/fabglconf.h.orig	2026-12-08 23:33:58.265294002 -0500
++++ fabglconf.h	2026-12-08 23:33:58.267143954 -0500
+@@ -143,7 +143,7 @@
+ 
+ 
+ /** Stack size of primitives drawing task of paletted based VGA controllers */
+-#define FABGLIB_VGAPALETTEDCONTROLLER_PRIMTASK_STACK_SIZE 1200
++#define FABGLIB_VGAPALETTEDCONTROLLER_PRIMTASK_STACK_SIZE 2048    // TidyOS: 1200 left under 500 bytes spare
+ 
+ 
+ /** Priority of primitives drawing task of paletted based VGA controllers */

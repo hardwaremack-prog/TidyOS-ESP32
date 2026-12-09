@@ -741,7 +741,7 @@ void oledBegin()
   sendBuf();
   pinMode(0, INPUT_PULLUP);
   s_wakeAt = millis();
-  xTaskCreatePinnedToCore(sendTask, "oled", 4096, nullptr, 1, nullptr, 0);
+  xTaskCreatePinnedToCore(sendTask, "oled", 3072, nullptr, 1, nullptr, 0);
   Serial.printf("[TidyOS] OLED screen found at 0x%02X\n", s_addr);
 }
 
