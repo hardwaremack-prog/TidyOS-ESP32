@@ -423,24 +423,37 @@
       await open(115200);
       // Opening the port restarts most boards, and TidyOS only listens once its desktop is up (about
       // half a minute: Wi-Fi, then the start-up switches). So keep asking, for up to a minute.
-      let who = await hello(2500);
-      for (let t = 0; !who && t < 20; t++) {
-        status('Waiting for TidyOS to start… (it restarts when the cable connects; up to a minute) ' + '.'.repeat(t % 4));
-        who = await hello(3000);
-      }
-      if (!who) throw new Error('No answer after a minute. Is TidyOS running on this board (2.7.7 or newer), and is another serial monitor closed?');
-      await sleep(600); pending = [];      // (answers to the earlier asks, all arriving at once, are dropped)
-      // ask for the fast link (921600); fall back to normal speed if it doesn't come up
-      let fast = false;
+      const waitHello = async () => {
+        let w = await hello(2500);
+        for (let t = 0; !w && t < 20; t++) {
+          status('Waiting for TidyOS to start… (it restarts when the cable connects; up to a minute) ' + '.'.repeat(t % 4));
+          w = await hello(3000);
+        }
+        if (w) { await sleep(600); pending = []; }     // (answers to the earlier asks, all arriving at once, are dropped)
+        return w;
+      };
+      const reopen = async baud => {                  // the port can need a moment after closing
+        for (let i = 0; ; i++) { try { await open(baud); return; } catch (e) { if (i >= 4) throw e; try { await close(); } catch (x) {} await sleep(700); } }
+      };
+      const NOANS = 'No answer after a minute. Is TidyOS running on this board (2.7.7 or newer), and is another serial monitor closed?';
+      let who = await waitHello();
+      if (!who) throw new Error(NOANS);
+      // ask for the fast link (921600); anything going wrong there ends back at normal speed, connected
+      let fast = false, asked = false;
       try {
         await send('\n!fs fast\n');
-        const l = await nextLine(2000);
-        if (l.startsWith('@fast')) {
-          await close(); await sleep(100); await open(921600);
-          fast = !!(await hello(1500));
-          if (!fast) { await close(); status('Fast link failed; back to normal speed in a few seconds…'); await sleep(5000); await open(115200); await hello(3000); }
-        }
+        asked = (await nextLine(2000)).startsWith('@fast');
       } catch (e) {}
+      if (asked) {
+        try { await close(); await sleep(150); await open(921600); fast = !!(await hello(1500)); } catch (e) { fast = false; }
+        if (!fast) {
+          try { await close(); } catch (e) {}
+          status('Fast link not available here; going back to normal speed…');
+          await sleep(4500);                           // (TidyOS returns to normal speed after 4 quiet seconds)
+          await reopen(115200);
+          if (!(await waitHello())) throw new Error(NOANS);
+        }
+      }
       status('Connected: ' + who + (fast ? ' (fast link)' : ''));
       $('fmConnect').textContent = 'Disconnect';
       $('fmUi').hidden = false;
@@ -449,6 +462,7 @@
       status(e.message || 'Could not open the port. Close the installer or any serial monitor and try again.');
       try { await close(); } catch (x) {}
       port = null;
+      $('fmUi').hidden = true; $('fmConnect').textContent = 'Connect to TidyOS';
     }
   }
 
