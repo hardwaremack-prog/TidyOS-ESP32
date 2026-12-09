@@ -429,6 +429,7 @@
         who = await hello(3000);
       }
       if (!who) throw new Error('No answer after a minute. Is TidyOS running on this board (2.7.7 or newer), and is another serial monitor closed?');
+      await sleep(600); pending = [];      // (answers to the earlier asks, all arriving at once, are dropped)
       // ask for the fast link (921600); fall back to normal speed if it doesn't come up
       let fast = false;
       try {
