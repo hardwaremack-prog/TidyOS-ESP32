@@ -125,7 +125,8 @@ function connect(){
   else if(d[0]==3){kicked=true;show('TidyOS was opened in another browser.',true);}
   else if(d[0]==7){var t=new TextDecoder().decode(d.subarray(1)).split('\n');
    if(!t[1]){var o=null;try{o=JSON.parse(localStorage.tidyHome||'null');}catch(e){}   // still joining: only where it's going (keep a known address)
-    home={ssid:t[0],ip:o&&o.ssid==t[0]?o.ip:'',host:t[2]||''};try{localStorage.tidyHome=JSON.stringify(home);}catch(e){}if(!home.ip)home=null;return;}
+    home={ssid:t[0],ip:o&&o.ssid==t[0]&&t[2]&&o.host==t[2]?o.ip:'',host:t[2]||''};   // (an address remembered for THIS board only: every board's hotspot page is the same 10.1.1.250, and another board's address was being offered)
+   try{localStorage.tidyHome=JSON.stringify(home);}catch(e){}if(!home.ip)home=null;return;}
    home={ssid:t[0],ip:t[1],host:t[2]||''};try{localStorage.tidyHome=JSON.stringify(home);}catch(e){}
    var hb=document.getElementById('home');
    if(location.hostname!=home.ip&&location.hostname.slice(-6)!='.local'){var hn=(home.host||'')+'.local';hb.innerHTML='TidyOS is on <b></b> now. Switch this device to that Wi-Fi, then open <a href="http://'+home.ip+'/">http://'+home.ip+'</a>'+(home.host?' or <a href="http://'+hn+'/">http://'+hn+'</a>':'');hb.querySelector('b').textContent=home.ssid;hb.style.display='block';}
@@ -145,6 +146,7 @@ var lastRx=0;setInterval(function(){if(ws&&ws.readyState==1&&Date.now()-lastRx>1
 // and this page goes there by itself as soon as this device can reach it.
 var goT=null;
 function goPlaces(){var h=home,host='';try{if(!h&&localStorage.tidyHome)h=JSON.parse(localStorage.tidyHome);host=localStorage.tidyHost||'';}catch(e){}
+ if(h&&h.host&&host&&h.host!=host)h={ssid:h.ssid,ip:'',host:host};   // remembered for another board: not its address
  if(h&&h.host)host=h.host;var L=[],here=location.hostname;
  if(h&&h.ip&&h.ip!=here)L.push({u:'http://'+h.ip+'/',t:'http://'+h.ip});
  if(host&&here!=host+'.local')L.push({u:'http://'+host+'.local/',t:'http://'+host+'.local'});
