@@ -724,17 +724,20 @@ static void handleHttp(WiFiClient c, const std::string & req)
   if (p == "/files" || p == "/files/") {
     // the file page (SD card + the board's storage, port 8081): start it for now (it stops by itself after 10 idle
     // minutes unless Wi-Fi sharing is on in Settings) and send the browser there, on the address it used to reach us
-    if (fileServerMediaReady()) {
+    // it needs its own 8 KB task and room for a few connections: with less than that free, say so
+    // (starting anyway took the screen's connection down with it)
+    bool room = fileServerRunning() || (ramFree() >= 22 * 1024 && ramBiggest() >= 10 * 1024);
+    if (room && fileServerMediaReady()) {
       char r[200];
       snprintf(r, sizeof(r), "HTTP/1.0 302 Found\r\nLocation: http://%s:%d/\r\nCache-Control: no-cache\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
                c.localIP().toString().c_str(), fileServerPort());
       c.print(r);
     } else {
       // it couldn't start (short on memory): say so, instead of sending the browser to a page that isn't there
-      char b[420];
+      char b[480];
       int n = snprintf(b, sizeof(b), "<!DOCTYPE html><meta charset=utf-8><meta name=viewport content='width=device-width'><title>TidyOS Files</title>"
                        "<body style='font-family:system-ui;background:#00aaaa;padding:2em'><h2>Files couldn't start</h2>"
-                       "<p>TidyOS is short on memory right now (%u KB free). Close an app, then <a href='/files'>try again</a>.</p>",
+                       "<p>TidyOS is short on memory right now (%u KB free). Close an app or press Optimize on the taskbar, then <a href='/files'>try again</a>.</p>",
                        (unsigned)(ramFree() / 1024));
       char h[160];
       snprintf(h, sizeof(h), "HTTP/1.0 503 Service Unavailable\r\nContent-Type: text/html\r\nCache-Control: no-store\r\nContent-Length: %d\r\nConnection: close\r\n\r\n", n);
