@@ -520,55 +520,78 @@
     $('fmProg').hidden = frac == null; $('fmProg').firstElementChild.style.width = ((frac || 0) * 100).toFixed(1) + '%';
     $('fmXfer').textContent = text || '';
   }
-  async function upload(files) {
-    if (!port || busy) return;
-    busy = true;
-    let done = 0;
+  // The internal flash keeps the whole name (folders included) to 31 characters, and a copy in
+  // progress carries ".part" on top of that: shorten the name's middle so it fits (the ending stays).
+  function fitName(dir, name) {
+    name = name.replace(/[\\/:*?"<>|]/g, '_');
+    if (!dir.startsWith('/flash')) return name;
+    const room = 31 - 5 - (dir.length - 6) - 1;                 // "/flash" itself doesn't count
+    if (name.length <= room) return name;
+    const dot = name.lastIndexOf('.'), ext = dot > 0 && name.length - dot <= 6 ? name.slice(dot) : '';
+    const keep = room - ext.length;
+    return keep >= 3 ? name.slice(0, keep - 1).trimEnd() + '~' + ext : null;
+  }
+  // one file; throws with a reason. mid: true when the board has to be left to give up on a half-sent file
+  async function putOne(f, i, n) {
+    const tag = n > 1 ? 'File ' + (i + 1) + ' of ' + n + ': ' : '';
+    let data;
+    try { data = new Uint8Array(await f.arrayBuffer()); } catch (e) { throw new Error('is a folder or can\'t be read'); }
+    const name = fitName(path, f.name);
+    if (!name) throw new Error('this folder\'s name is too long for the internal flash');
+    const crc = crc32(data);
+    progress(0, tag + 'copying ' + name + '…');
+    pending = []; waiters = [];
+    await send('\n!fs put ' + data.length + ' ' + crc.toString(16) + ' ' + path + '/' + name + '\n');
+    const first = await nextLine(8000);
+    if (first.startsWith('@err')) throw new Error(first.slice(5));
+    if (!first.startsWith('@go')) throw new Error('unexpected answer: ' + first);
+    // two 1 KB blocks in flight: the board writes one while the next arrives
+    const B = 1024, t0 = performance.now();
+    let sent = 0, acked = 0, ackWait = null, failed = null;
+    lineHook = l => {
+      if (l.startsWith('@ack ')) acked = +l.slice(5);
+      else if (l.startsWith('@err')) failed = l.slice(5);
+      else return false;
+      if (ackWait) { const w = ackWait; ackWait = null; w(); }
+      return true;
+    };
     try {
-      for (const f of files) {
-        const data = new Uint8Array(await f.arrayBuffer());
-        const crc = crc32(data);
-        const dest = path + '/' + f.name.replace(/[\\/:*?"<>|]/g, '_');
-        progress(0, 'Copying ' + f.name + '…');
-        pending = [];
-        await send('\n!fs put ' + data.length + ' ' + crc.toString(16) + ' ' + dest + '\n');
-        const first = await nextLine(8000);
-        if (first.startsWith('@err')) throw new Error(f.name + ': ' + first.slice(5));
-        if (!first.startsWith('@go')) throw new Error('Unexpected answer: ' + first);
-        // two 1 KB blocks in flight: the board writes one while the next arrives
-        const B = 1024, t0 = performance.now();
-        let sent = 0, acked = 0;
-        let ackWait = null, failed = null;
-        lineHook = l => {
-          if (l.startsWith('@ack ')) acked = +l.slice(5);
-          else if (l.startsWith('@err')) failed = l.slice(5);
-          else return false;
-          if (ackWait) { const w = ackWait; ackWait = null; w(); }
-          return true;
-        };
-        while (sent < data.length) {
-          while (sent - acked >= 2 * B) {
-            await new Promise((res, rej) => { ackWait = res; setTimeout(() => { if (ackWait === res) { ackWait = null; rej(new Error('The board stopped answering')); } }, 8000); });
-          }
-          if (failed) throw new Error(f.name + ': ' + failed);
-          const n = Math.min(B, data.length - sent);
-          await writer.write(data.subarray(sent, sent + n));
-          sent += n;
-          const s = (performance.now() - t0) / 1000;
-          progress(acked / data.length, 'Copying ' + f.name + ' · ' + human(acked) + ' of ' + human(data.length) + (s > 1 ? ' · ' + human(acked / s) + '/s' : ''));
+      while (sent < data.length) {
+        while (sent - acked >= 2 * B && !failed) {
+          await new Promise((res, rej) => { ackWait = res; setTimeout(() => { if (ackWait === res) { ackWait = null; rej(new Error('the board stopped answering')); } }, 8000); });
         }
-        lineHook = l => l.startsWith('@ack ');      // swallow the last acks
-        const end = await nextLine(15000);
-        lineHook = null;
-        if (!end.startsWith('@ok')) throw new Error(f.name + ': ' + (end.startsWith('@err') ? end.slice(5) : end));
-        done++;
+        if (failed) throw new Error(failed);
+        const k = Math.min(B, data.length - sent);
+        await writer.write(data.subarray(sent, sent + k));
+        sent += k;
+        const sec = (performance.now() - t0) / 1000;
+        progress(acked / data.length, tag + name + ' · ' + human(acked) + ' of ' + human(data.length) + (sec > 1 ? ' · ' + human(acked / sec) + '/s' : ''));
       }
-      progress(null, 'Copied ' + done + ' file' + (done === 1 ? '' : 's') + '.');
-    } catch (e) {
-      lineHook = null;
-      progress(null, e.message);
-      await sleep(5500);                // let the board give up on the half-sent file
+      lineHook = l => l.startsWith('@ack ');      // swallow the last acks
+      const end = await nextLine(15000);
+      if (!end.startsWith('@ok')) throw new Error(end.startsWith('@err') ? end.slice(5) : end);
+    } catch (e) { e.mid = true; throw e; }
+    finally { lineHook = null; }
+  }
+  // Several files: each on its own - one that doesn't fit or fails is skipped and named at the end,
+  // and the rest still go.
+  async function upload(files) {
+    if (!port) return;
+    if (busy) { progress(null, 'Still busy - drop them again when this finishes.'); return; }
+    if (!files.length) { progress(null, 'Nothing to copy (folders can\'t be dropped - open the folder and drop its files).'); return; }
+    busy = true;
+    let done = 0; const bad = [];
+    for (let i = 0; i < files.length; i++) {
+      try { await putOne(files[i], i, files.length); done++; }
+      catch (e) {
+        bad.push(files[i].name + ' (' + (e.message || 'failed') + ')');
+        progress(null, files[i].name + ': ' + (e.message || 'failed'));
+        if (!writer) break;                                  // the cable went
+        if (e.mid) await sleep(6500);                        // let the board give up on the half-sent file
+        else await sleep(300);
+      }
     }
+    progress(null, 'Copied ' + done + ' of ' + files.length + ' file' + (files.length === 1 ? '' : 's') + (bad.length ? '. Not copied: ' + bad.join('; ') : '.'));
     busy = false;
     await go(path);
     showDrives();
