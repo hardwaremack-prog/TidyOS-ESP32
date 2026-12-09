@@ -421,9 +421,14 @@
     try {
       status('Connecting…');
       await open(115200);
+      // Opening the port restarts most boards, and TidyOS only listens once its desktop is up (about
+      // half a minute: Wi-Fi, then the start-up switches). So keep asking, for up to a minute.
       let who = await hello(2500);
-      if (!who) { status('Waiting for TidyOS to start…'); who = await hello(12000); }
-      if (!who) throw new Error('No answer. Is TidyOS 2.7.7 or newer running on this board? (Update it from its start-up screen.)');
+      for (let t = 0; !who && t < 20; t++) {
+        status('Waiting for TidyOS to start… (it restarts when the cable connects; up to a minute) ' + '.'.repeat(t % 4));
+        who = await hello(3000);
+      }
+      if (!who) throw new Error('No answer after a minute. Is TidyOS running on this board (2.7.7 or newer), and is another serial monitor closed?');
       // ask for the fast link (921600); fall back to normal speed if it doesn't come up
       let fast = false;
       try {
