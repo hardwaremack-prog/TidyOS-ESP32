@@ -2743,26 +2743,6 @@ static void dirSize(const std::string & path, uint64_t & bytes, int & files, int
   closedir(d);
 }
 
-// One log line with the least stack each task has had free (bytes), every few minutes: the numbers that
-// say which stacks could safely be made smaller.
-void logStacks()
-{
-  UBaseType_t n = uxTaskGetNumberOfTasks();
-  TaskSnapshot_t * snap = (TaskSnapshot_t *)malloc((n + 4) * sizeof(TaskSnapshot_t));
-  if (!snap) return;
-  UBaseType_t tcb = 0;
-  n = uxTaskGetSnapshotAll(snap, n + 4, &tcb);
-  Serial.print("[TidyOS] stack left:");
-  for (UBaseType_t i = 0; i < n; ++i) {
-    TaskHandle_t h = (TaskHandle_t)snap[i].pxTCB;
-    const char * nm = pcTaskGetName(h);
-    if (!strncmp(nm, "IDLE", 4) || !strncmp(nm, "ipc", 3)) continue;
-    Serial.printf(" %s %u", nm, (unsigned)uxTaskGetStackHighWaterMark(h));
-  }
-  Serial.println();
-  free(snap);
-}
-
 static const char * taskInfo(const char * n)
 {
   static const char * const map[][2] = {

@@ -903,7 +903,6 @@ public:
                                              (unsigned)(millis() / 1000), (unsigned)(gHeapSnap / 1024), (unsigned)(ramBiggest() / 1024),
                                              WiFi.status() == WL_CONNECTED ? "on home Wi-Fi" : "not on home Wi-Fi",
                                              screenApOn() ? WiFi.softAPgetStationNum() : 0, screenViewer() ? "on" : "off");
-        if (m_tick % 300 == 120) logStacks();
                 repaint(Rect(0, SCREEN_H - BAR_H, SCREEN_W - 1, SCREEN_H - 1));
         {
           // refresh the welcome / pairing hint only when something changed
