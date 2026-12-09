@@ -195,6 +195,18 @@ static void send(WiFiClient & c, int code, const char * type, const std::string 
   gNetTx += body.size();
 }
 
+// The Files page itself, straight from flash. (It used to go through send() above, which first made a
+// copy of all 10 KB of it in RAM - one 10 KB piece the board often doesn't have with the mesh on. Opening
+// Files then ran the board out of memory: the browser lost the screen and nothing came back.)
+static void sendPage(WiFiClient & c, const char * page, size_t n)
+{
+  char h[200];
+  snprintf(h, sizeof(h), "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: %u\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n", (unsigned)n);
+  c.write((const uint8_t *)h, strlen(h));
+  for (size_t i = 0; i < n && c.connected(); i += 1400) c.write((const uint8_t *)page + i, std::min((size_t)1400, n - i));
+  gNetTx += n;
+}
+
 static void sendErr(WiFiClient & c, int code, const std::string & msg) { send(c, code, "application/json", "{\"error\":\"" + jsonEsc(msg) + "\"}"); }
 
 static const char * mimeOf(const std::string & p)
@@ -379,7 +391,7 @@ static void handle(WiFiClient & c)
                             "Access-Control-Allow-Headers: Content-Type\r\nAccess-Control-Max-Age: 600\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
     c.write((const uint8_t *)R, strlen(R));
   }
-  else if (path == "/" || path == "/index.html") send(c, 200, "text/html; charset=utf-8", PAGE);
+  else if (path == "/" || path == "/index.html") sendPage(c, PAGE, sizeof(PAGE) - 1);
   else if (path == "/api/list") listDir(c, p.empty() ? "/" : p);
   else if (path.compare(0, 5, "/run/") == 0 && method == "GET") {     // a web page and its files, by path (HTML games / programs)
     std::string f = urlDecode(path.substr(4));
