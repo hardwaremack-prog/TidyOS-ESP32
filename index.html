@@ -135,7 +135,7 @@
         <div class="fm-status" id="fmXfer"></div>
         <div class="fm-prog" id="fmProg" hidden><i></i></div>
       </div>
-      <p class="note">The internal flash is small (about 550 KB), so it fits a few short songs at most. Music goes best in the SD card's <b>Music</b> folder, where the Music app looks first. Copying runs at up to about 50 KB a second, so a 4 MB song takes a couple of minutes.</p>
+      <p class="note">The internal flash is small (about 800 KB), so it fits a few short songs at most. Music goes best in the SD card's <b>Music</b> folder, where the Music app looks first. Copying runs at up to about 50 KB a second, so a 4 MB song takes a couple of minutes.</p>
     </div>
     <p class="note fm-off" id="fmNoSerial" hidden>Your browser can't talk to USB devices. Please use Chrome or Edge on a computer.</p>
   </div>
@@ -489,7 +489,15 @@
     try {
       const r = await cmd('ls ' + p);
       path = p; $('fmPath').textContent = p;
-      const items = r.lines.map(l => l.startsWith('@d ') ? { d: 1, n: l.slice(3) } : l.startsWith('@f ') ? (m => ({ d: 0, s: +m[1], n: m[2] }))(l.match(/^@f (\d+) (.*)$/)) : null).filter(Boolean);
+      let items = r.lines.map(l => l.startsWith('@d ') ? { d: 1, n: l.slice(3) } : l.startsWith('@f ') ? (m => ({ d: 0, s: +m[1], n: m[2] }))(l.match(/^@f (\d+) (.*)$/)) : null).filter(Boolean);
+      if (p.startsWith('/flash')) {          // the flash has no real folders: "Music/song.mid" names, and a hidden marker per folder
+        const seen = new Set();
+        items = items.flatMap(it => {
+          const i = it.n.indexOf('/');
+          if (i > 0) { const d = it.n.slice(0, i); if (seen.has(d)) return []; seen.add(d); return [{ d: 1, n: d, v: 1 }]; }
+          return it.n.startsWith('.') || it.n.endsWith('.part') ? [] : [it];
+        });
+      }
       items.sort((a, b) => b.d - a.d || a.n.localeCompare(b.n, undefined, { sensitivity: 'base' }));
       const list = $('fmList'); list.innerHTML = '';
       if (!items.length) list.innerHTML = '<div class="fm-empty">This folder is empty.</div>';
@@ -502,6 +510,7 @@
           const sz = document.createElement('span'); sz.className = 'sz'; sz.textContent = human(it.s); row.appendChild(sz);
           const dl = document.createElement('button'); dl.textContent = 'Save'; dl.onclick = () => download(p + '/' + it.n, it.n, it.s); row.appendChild(dl);
         }
+        if (it.v) { list.appendChild(row); continue; }       // (a flash folder: nothing to delete but its files)
         const rm = document.createElement('button'); rm.textContent = 'Delete';
         rm.onclick = async () => {
           if (!confirm('Delete ' + it.n + ' from the board? This can\'t be undone.')) return;
@@ -545,8 +554,10 @@
     const first = await nextLine(8000);
     if (first.startsWith('@err')) throw new Error(first.slice(5));
     if (!first.startsWith('@go')) throw new Error('unexpected answer: ' + first);
-    // two 1 KB blocks in flight: the board writes one while the next arrives
-    const B = 1024, t0 = performance.now();
+    // SD card: two 1 KB blocks in flight (the board writes one while the next arrives). Internal flash:
+    // one at a time - while the board writes to its own flash it can't listen, and bytes sent then were
+    // lost (every copy ended in "Timed out").
+    const B = 1024, t0 = performance.now(), AHEAD = path.startsWith('/flash') ? 1 : 2;
     let sent = 0, acked = 0, ackWait = null, failed = null;
     lineHook = l => {
       if (l.startsWith('@ack ')) acked = +l.slice(5);
@@ -557,7 +568,7 @@
     };
     try {
       while (sent < data.length) {
-        while (sent - acked >= 2 * B && !failed) {
+        while (sent - acked >= AHEAD * B && !failed) {
           await new Promise((res, rej) => { ackWait = res; setTimeout(() => { if (ackWait === res) { ackWait = null; rej(new Error('the board stopped answering')); } }, 8000); });
         }
         if (failed) throw new Error(failed);
@@ -637,6 +648,7 @@
     go(path);
   };
   $('fmMusic').onclick = async () => {
+    if (drive === '/flash') { go('/flash/Music'); return; }
     if (drive !== '/SD') { alert('The Music folder is on the SD card.'); return; }
     for (const m of ['Music', 'music', 'MUSIC']) { try { await cmd('ls /SD/' + m); go('/SD/' + m); return; } catch (e) {} }
     try { await cmd('mkdir /SD/Music'); } catch (e) {}
