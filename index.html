@@ -135,7 +135,7 @@
         <div class="fm-status" id="fmXfer"></div>
         <div class="fm-prog" id="fmProg" hidden><i></i></div>
       </div>
-      <p class="note">The internal flash is small (about 550 KB), so it fits a few short songs at most. Music goes best in the SD card's <b>Music</b> folder, where the Music app looks first. Copying runs at up to about 50 KB a second, so a 4 MB song takes a couple of minutes.</p>
+      <p class="note">The internal flash is small (about 800 KB), so it fits a few short songs at most. Music goes best in the SD card's <b>Music</b> folder, where the Music app looks first. Copying runs at up to about 50 KB a second, so a 4 MB song takes a couple of minutes.</p>
     </div>
     <p class="note fm-off" id="fmNoSerial" hidden>Your browser can't talk to USB devices. Please use Chrome or Edge on a computer.</p>
   </div>
@@ -421,20 +421,39 @@
     try {
       status('Connecting…');
       await open(115200);
-      let who = await hello(2500);
-      if (!who) { status('Waiting for TidyOS to start…'); who = await hello(12000); }
-      if (!who) throw new Error('No answer. Is TidyOS 2.7.7 or newer running on this board? (Update it from its start-up screen.)');
-      // ask for the fast link (921600); fall back to normal speed if it doesn't come up
-      let fast = false;
+      // Opening the port restarts most boards, and TidyOS only listens once its desktop is up (about
+      // half a minute: Wi-Fi, then the start-up switches). So keep asking, for up to a minute.
+      const waitHello = async () => {
+        let w = await hello(2500);
+        for (let t = 0; !w && t < 20; t++) {
+          status('Waiting for TidyOS to start… (it restarts when the cable connects; up to a minute) ' + '.'.repeat(t % 4));
+          w = await hello(3000);
+        }
+        if (w) { await sleep(600); pending = []; }     // (answers to the earlier asks, all arriving at once, are dropped)
+        return w;
+      };
+      const reopen = async baud => {                  // the port can need a moment after closing
+        for (let i = 0; ; i++) { try { await open(baud); return; } catch (e) { if (i >= 4) throw e; try { await close(); } catch (x) {} await sleep(700); } }
+      };
+      const NOANS = 'No answer after a minute. Is TidyOS running on this board (2.7.7 or newer), and is another serial monitor closed?';
+      let who = await waitHello();
+      if (!who) throw new Error(NOANS);
+      // ask for the fast link (921600); anything going wrong there ends back at normal speed, connected
+      let fast = false, asked = false;
       try {
         await send('\n!fs fast\n');
-        const l = await nextLine(2000);
-        if (l.startsWith('@fast')) {
-          await close(); await sleep(100); await open(921600);
-          fast = !!(await hello(1500));
-          if (!fast) { await close(); status('Fast link failed; back to normal speed in a few seconds…'); await sleep(5000); await open(115200); await hello(3000); }
-        }
+        asked = (await nextLine(2000)).startsWith('@fast');
       } catch (e) {}
+      if (asked) {
+        try { await close(); await sleep(150); await open(921600); fast = !!(await hello(1500)); } catch (e) { fast = false; }
+        if (!fast) {
+          try { await close(); } catch (e) {}
+          status('Fast link not available here; going back to normal speed…');
+          await sleep(4500);                           // (TidyOS returns to normal speed after 4 quiet seconds)
+          await reopen(115200);
+          if (!(await waitHello())) throw new Error(NOANS);
+        }
+      }
       status('Connected: ' + who + (fast ? ' (fast link)' : ''));
       $('fmConnect').textContent = 'Disconnect';
       $('fmUi').hidden = false;
@@ -443,6 +462,7 @@
       status(e.message || 'Could not open the port. Close the installer or any serial monitor and try again.');
       try { await close(); } catch (x) {}
       port = null;
+      $('fmUi').hidden = true; $('fmConnect').textContent = 'Connect to TidyOS';
     }
   }
 
@@ -469,7 +489,15 @@
     try {
       const r = await cmd('ls ' + p);
       path = p; $('fmPath').textContent = p;
-      const items = r.lines.map(l => l.startsWith('@d ') ? { d: 1, n: l.slice(3) } : l.startsWith('@f ') ? (m => ({ d: 0, s: +m[1], n: m[2] }))(l.match(/^@f (\d+) (.*)$/)) : null).filter(Boolean);
+      let items = r.lines.map(l => l.startsWith('@d ') ? { d: 1, n: l.slice(3) } : l.startsWith('@f ') ? (m => ({ d: 0, s: +m[1], n: m[2] }))(l.match(/^@f (\d+) (.*)$/)) : null).filter(Boolean);
+      if (p.startsWith('/flash')) {          // the flash has no real folders: "Music/song.mid" names, and a hidden marker per folder
+        const seen = new Set();
+        items = items.flatMap(it => {
+          const i = it.n.indexOf('/');
+          if (i > 0) { const d = it.n.slice(0, i); if (seen.has(d)) return []; seen.add(d); return [{ d: 1, n: d, v: 1 }]; }
+          return it.n.startsWith('.') || it.n.endsWith('.part') ? [] : [it];
+        });
+      }
       items.sort((a, b) => b.d - a.d || a.n.localeCompare(b.n, undefined, { sensitivity: 'base' }));
       const list = $('fmList'); list.innerHTML = '';
       if (!items.length) list.innerHTML = '<div class="fm-empty">This folder is empty.</div>';
@@ -482,6 +510,7 @@
           const sz = document.createElement('span'); sz.className = 'sz'; sz.textContent = human(it.s); row.appendChild(sz);
           const dl = document.createElement('button'); dl.textContent = 'Save'; dl.onclick = () => download(p + '/' + it.n, it.n, it.s); row.appendChild(dl);
         }
+        if (it.v) { list.appendChild(row); continue; }       // (a flash folder: nothing to delete but its files)
         const rm = document.createElement('button'); rm.textContent = 'Delete';
         rm.onclick = async () => {
           if (!confirm('Delete ' + it.n + ' from the board? This can\'t be undone.')) return;
@@ -500,55 +529,80 @@
     $('fmProg').hidden = frac == null; $('fmProg').firstElementChild.style.width = ((frac || 0) * 100).toFixed(1) + '%';
     $('fmXfer').textContent = text || '';
   }
-  async function upload(files) {
-    if (!port || busy) return;
-    busy = true;
-    let done = 0;
+  // The internal flash keeps the whole name (folders included) to 31 characters, and a copy in
+  // progress carries ".part" on top of that: shorten the name's middle so it fits (the ending stays).
+  function fitName(dir, name) {
+    name = name.replace(/[\\/:*?"<>|]/g, '_');
+    if (!dir.startsWith('/flash')) return name;
+    const room = 31 - 5 - (dir.length - 6) - 1;                 // "/flash" itself doesn't count
+    if (name.length <= room) return name;
+    const dot = name.lastIndexOf('.'), ext = dot > 0 && name.length - dot <= 6 ? name.slice(dot) : '';
+    const keep = room - ext.length;
+    return keep >= 3 ? name.slice(0, keep - 1).trimEnd() + '~' + ext : null;
+  }
+  // one file; throws with a reason. mid: true when the board has to be left to give up on a half-sent file
+  async function putOne(f, i, n) {
+    const tag = n > 1 ? 'File ' + (i + 1) + ' of ' + n + ': ' : '';
+    let data;
+    try { data = new Uint8Array(await f.arrayBuffer()); } catch (e) { throw new Error('is a folder or can\'t be read'); }
+    const name = fitName(path, f.name);
+    if (!name) throw new Error('this folder\'s name is too long for the internal flash');
+    const crc = crc32(data);
+    progress(0, tag + 'copying ' + name + '…');
+    pending = []; waiters = [];
+    await send('\n!fs put ' + data.length + ' ' + crc.toString(16) + ' ' + path + '/' + name + '\n');
+    const first = await nextLine(8000);
+    if (first.startsWith('@err')) throw new Error(first.slice(5));
+    if (!first.startsWith('@go')) throw new Error('unexpected answer: ' + first);
+    // SD card: two 1 KB blocks in flight (the board writes one while the next arrives). Internal flash:
+    // one at a time - while the board writes to its own flash it can't listen, and bytes sent then were
+    // lost (every copy ended in "Timed out").
+    const B = 1024, t0 = performance.now(), AHEAD = path.startsWith('/flash') ? 1 : 2;
+    let sent = 0, acked = 0, ackWait = null, failed = null;
+    lineHook = l => {
+      if (l.startsWith('@ack ')) acked = +l.slice(5);
+      else if (l.startsWith('@err')) failed = l.slice(5);
+      else return false;
+      if (ackWait) { const w = ackWait; ackWait = null; w(); }
+      return true;
+    };
     try {
-      for (const f of files) {
-        const data = new Uint8Array(await f.arrayBuffer());
-        const crc = crc32(data);
-        const dest = path + '/' + f.name.replace(/[\\/:*?"<>|]/g, '_');
-        progress(0, 'Copying ' + f.name + '…');
-        pending = [];
-        await send('\n!fs put ' + data.length + ' ' + crc.toString(16) + ' ' + dest + '\n');
-        const first = await nextLine(8000);
-        if (first.startsWith('@err')) throw new Error(f.name + ': ' + first.slice(5));
-        if (!first.startsWith('@go')) throw new Error('Unexpected answer: ' + first);
-        // two 1 KB blocks in flight: the board writes one while the next arrives
-        const B = 1024, t0 = performance.now();
-        let sent = 0, acked = 0;
-        let ackWait = null, failed = null;
-        lineHook = l => {
-          if (l.startsWith('@ack ')) acked = +l.slice(5);
-          else if (l.startsWith('@err')) failed = l.slice(5);
-          else return false;
-          if (ackWait) { const w = ackWait; ackWait = null; w(); }
-          return true;
-        };
-        while (sent < data.length) {
-          while (sent - acked >= 2 * B) {
-            await new Promise((res, rej) => { ackWait = res; setTimeout(() => { if (ackWait === res) { ackWait = null; rej(new Error('The board stopped answering')); } }, 8000); });
-          }
-          if (failed) throw new Error(f.name + ': ' + failed);
-          const n = Math.min(B, data.length - sent);
-          await writer.write(data.subarray(sent, sent + n));
-          sent += n;
-          const s = (performance.now() - t0) / 1000;
-          progress(acked / data.length, 'Copying ' + f.name + ' · ' + human(acked) + ' of ' + human(data.length) + (s > 1 ? ' · ' + human(acked / s) + '/s' : ''));
+      while (sent < data.length) {
+        while (sent - acked >= AHEAD * B && !failed) {
+          await new Promise((res, rej) => { ackWait = res; setTimeout(() => { if (ackWait === res) { ackWait = null; rej(new Error('the board stopped answering')); } }, 8000); });
         }
-        lineHook = l => l.startsWith('@ack ');      // swallow the last acks
-        const end = await nextLine(15000);
-        lineHook = null;
-        if (!end.startsWith('@ok')) throw new Error(f.name + ': ' + (end.startsWith('@err') ? end.slice(5) : end));
-        done++;
+        if (failed) throw new Error(failed);
+        const k = Math.min(B, data.length - sent);
+        await writer.write(data.subarray(sent, sent + k));
+        sent += k;
+        const sec = (performance.now() - t0) / 1000;
+        progress(acked / data.length, tag + name + ' · ' + human(acked) + ' of ' + human(data.length) + (sec > 1 ? ' · ' + human(acked / sec) + '/s' : ''));
       }
-      progress(null, 'Copied ' + done + ' file' + (done === 1 ? '' : 's') + '.');
-    } catch (e) {
-      lineHook = null;
-      progress(null, e.message);
-      await sleep(5500);                // let the board give up on the half-sent file
+      lineHook = l => l.startsWith('@ack ');      // swallow the last acks
+      const end = await nextLine(15000);
+      if (!end.startsWith('@ok')) throw new Error(end.startsWith('@err') ? end.slice(5) : end);
+    } catch (e) { e.mid = true; throw e; }
+    finally { lineHook = null; }
+  }
+  // Several files: each on its own - one that doesn't fit or fails is skipped and named at the end,
+  // and the rest still go.
+  async function upload(files) {
+    if (!port) return;
+    if (busy) { progress(null, 'Still busy - drop them again when this finishes.'); return; }
+    if (!files.length) { progress(null, 'Nothing to copy (folders can\'t be dropped - open the folder and drop its files).'); return; }
+    busy = true;
+    let done = 0; const bad = [];
+    for (let i = 0; i < files.length; i++) {
+      try { await putOne(files[i], i, files.length); done++; }
+      catch (e) {
+        bad.push(files[i].name + ' (' + (e.message || 'failed') + ')');
+        progress(null, files[i].name + ': ' + (e.message || 'failed'));
+        if (!writer) break;                                  // the cable went
+        if (e.mid) await sleep(6500);                        // let the board give up on the half-sent file
+        else await sleep(300);
+      }
     }
+    progress(null, 'Copied ' + done + ' of ' + files.length + ' file' + (files.length === 1 ? '' : 's') + (bad.length ? '. Not copied: ' + bad.join('; ') : '.'));
     busy = false;
     await go(path);
     showDrives();
@@ -594,6 +648,7 @@
     go(path);
   };
   $('fmMusic').onclick = async () => {
+    if (drive === '/flash') { go('/flash/Music'); return; }
     if (drive !== '/SD') { alert('The Music folder is on the SD card.'); return; }
     for (const m of ['Music', 'music', 'MUSIC']) { try { await cmd('ls /SD/' + m); go('/SD/' + m); return; } catch (e) {} }
     try { await cmd('mkdir /SD/Music'); } catch (e) {}
