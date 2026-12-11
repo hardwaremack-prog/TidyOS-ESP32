@@ -67,7 +67,7 @@ void settingsLoad()
   gSet.oledOn    = true;                       // the OLED is always on after a restart (Switches can turn it off till the next one)
   gSet.newsOn    = s_prefs.getBool("newson", true);
   gSet.cpuGraph  = s_prefs.getBool("cpugraph", true);
-  gSet.eco       = s_prefs.getBool("eco", true);
+  gSet.eco       = s_prefs.getBool("eco", false);
   gSet.shotFlash = s_prefs.getBool("shotflash", false);
   gSet.shelfOn   = s_prefs.getBool("shelf", false);
   gSet.tidyBands = s_prefs.getBool("tbands", false);

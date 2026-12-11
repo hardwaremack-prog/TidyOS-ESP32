@@ -58,7 +58,7 @@ struct Settings {
   bool oledOn = true;
   bool newsOn = true;     // the news headlines on the desktop panel
   bool cpuGraph = true;   // the CPU history box by the clock
-  bool eco = true;        // power saving: slower CPU and Wi-Fi naps after 2 quiet minutes
+  bool eco = false;       // power saving (off unless switched on): slower CPU and Wi-Fi naps after 2 quiet minutes
   bool shotFlash = false; // screenshots to the internal flash even with the SD card on     // the little OLED at all (start-up switch: off saves ~5 KB)
   bool tidyBands = false; // Tidy: shade every other row
   bool hotspot = false;   // keep the TidyOS hotspot running (devices join TidyOS directly)
