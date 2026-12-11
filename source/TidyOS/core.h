@@ -58,6 +58,7 @@ struct Settings {
   bool oledOn = true;
   bool newsOn = true;     // the news headlines on the desktop panel
   bool cpuGraph = true;   // the CPU history box by the clock
+  bool eco = true;        // power saving: slower CPU and Wi-Fi naps after 2 quiet minutes
   bool shotFlash = false; // screenshots to the internal flash even with the SD card on     // the little OLED at all (start-up switch: off saves ~5 KB)
   bool tidyBands = false; // Tidy: shade every other row
   bool hotspot = false;   // keep the TidyOS hotspot running (devices join TidyOS directly)
@@ -84,6 +85,10 @@ std::string flashFolder(const char * name);
 std::string toLatin1(const char * s);       // a UTF-8 name as TidyOS's fonts show it
 bool makeFolder(const std::string & path);    // works on the flash too (no real folders there)
 bool removeFolder(const std::string & path);
+bool ecoActive();                          // power saving: resting right now
+bool ecoWifiNaps();                        // ... and the Wi-Fi radio is napping between beacons
+void ecoPoll();                            // called often by the screen task
+void ecoTouch();                           // a key, a click, a move: wide awake
 std::string picturesDir();                // where Pictures and Doodle open and save
 std::string documentsDir();               // default folder for user documents
 bool  sdTurnOn();                          // mount the card now (and from now on); false if not found
