@@ -67,6 +67,7 @@ void settingsLoad()
   gSet.oledOn    = true;                       // the OLED is always on after a restart (Switches can turn it off till the next one)
   gSet.newsOn    = s_prefs.getBool("newson", true);
   gSet.cpuGraph  = s_prefs.getBool("cpugraph", true);
+  gSet.eco       = s_prefs.getBool("eco", true);
   gSet.shotFlash = s_prefs.getBool("shotflash", false);
   gSet.shelfOn   = s_prefs.getBool("shelf", false);
   gSet.tidyBands = s_prefs.getBool("tbands", false);
@@ -100,6 +101,7 @@ void settingsSave()
   s_prefs.putBool("oledon", gSet.oledOn);
   s_prefs.putBool("newson", gSet.newsOn);
   s_prefs.putBool("cpugraph", gSet.cpuGraph);
+  s_prefs.putBool("eco", gSet.eco);
   s_prefs.putBool("shotflash", gSet.shotFlash);
   s_prefs.putBool("shelf", gSet.shelfOn);
   s_prefs.putBool("tbands", gSet.tidyBands);
@@ -380,6 +382,48 @@ static void cpuSample()                         // once a second
   memmove(s_cpuHist, s_cpuHist + 1, CPU_HIST - 1);
   s_cpuHist[CPU_HIST - 1] = (uint8_t)imax(0, imin(100, (int)(sum / 2 + 0.5f)));
 }
+
+// ---- power saving (HTML5 edition) -----------------------------------------------------------------
+// After 2 quiet minutes (no key, click or mouse move from the browser, and the CPU not busy) the board
+// rests: the CPU drops from 240 to 80 MHz, and the Wi-Fi radio naps between the router's beacons when
+// nothing needs it awake (not with the hotspot or the mesh, which must listen all the time). Any input
+// wakes it at once. Everything is switched from one place, the screen task, so nothing races.
+#ifdef TIDYOS_HTML5
+bool comsUp();
+static volatile uint32_t s_ecoTouch = 0;      // millis() of the last input
+static bool s_eco = false, s_ecoNap = false;
+void ecoTouch() { s_ecoTouch = millis(); }
+bool ecoActive() { return s_eco; }
+bool ecoWifiNaps() { return s_ecoNap; }
+static void ecoSet(bool on)
+{
+  if (on == s_eco) return;
+  s_eco = on;
+  setCpuFrequencyMhz(on ? 80 : 240);
+  bool nap = on && WiFi.status() == WL_CONNECTED && !screenApOn() && !comsUp();
+  if (nap != s_ecoNap) { s_ecoNap = nap; WiFi.setSleep(nap); }
+  Serial.printf("[TidyOS] power saving: %s\n", on ? (nap ? "resting (CPU 80 MHz, Wi-Fi naps)" : "resting (CPU 80 MHz)") : "awake (CPU 240 MHz)");
+}
+void ecoPoll()
+{
+  static uint32_t last = 0, busyAt = 0;
+  uint32_t now = millis();
+  if (now - last < 250) return;
+  last = now;
+  int load = s_cpuHist[CPU_HIST - 1];                      // (0 when the CPU graph is off: input alone decides)
+  if (!s_eco && load > 30) busyAt = now;                   // a game running, a picture opening: not quiet
+  if (s_eco && load > 75) busyAt = now;                    // work turned up while resting: back to full speed
+  bool quiet = gSet.eco && now - s_ecoTouch > 120000 && now - busyAt > (s_eco ? 0u : 15000u) && now > 180000;
+  if (s_eco && (now - s_ecoTouch < 1000 || !gSet.eco || now - busyAt < 500)) ecoSet(false);
+  else if (!s_eco && quiet) ecoSet(true);
+  else if (s_eco && s_ecoNap && (screenApOn() || comsUp())) { s_ecoNap = false; WiFi.setSleep(false); }   // the hotspot or mesh came up
+}
+#else
+void ecoTouch() {}
+void ecoPoll() {}
+bool ecoActive() { return false; }
+bool ecoWifiNaps() { return false; }
+#endif
 
 static Rect s_logoBox;            // the TidyOS logo on the bar: About
 static Rect s_optBtn;             // the Optimize button after it

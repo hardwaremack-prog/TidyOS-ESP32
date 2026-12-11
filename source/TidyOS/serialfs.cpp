@@ -168,6 +168,7 @@ void serialFsTick()          // called from the serial task: a quiet fast link g
 
 void serialFs(const std::string & c)
 {
+  ecoTouch();                 // a USB copy counts as use: full speed while it runs
   bool own = !s_buf;
   if (own) s_buf = (uint8_t *)malloc(1024);
   if (!s_buf) { say("@err Not enough memory\n"); return; }

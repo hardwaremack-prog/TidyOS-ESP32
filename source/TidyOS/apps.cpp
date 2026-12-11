@@ -3101,7 +3101,7 @@ public:
     // rough current estimate from what is switched on (this board has no power sensor)
     int ma = 45 + (getCpuFrequencyMhz() >= 240 ? 20 : 0);          // two busy cores (the screen keeps one busy)
     bool wifiOn = netConnected();
-    if (wifiOn) ma += 45; else if (gSet.ssid.length()) ma += 70;    // searching costs more than staying connected
+    if (wifiOn) ma += ecoWifiNaps() ? 15 : 45; else if (gSet.ssid.length()) ma += 70;    // searching costs more than staying connected
 #ifdef TIDYOS_HTML5
     int bt = 0;
 #else
@@ -3121,6 +3121,7 @@ public:
     l.push_back("");
     l.push_back("  What's using power:");
     snprintf(b, sizeof(b), "    CPU         %u MHz, both cores", (unsigned)getCpuFrequencyMhz()); l.push_back(b);
+    l.push_back(std::string("    Power saving ") + (!gSet.eco ? "off (Switches turns it on)" : ecoActive() ? (ecoWifiNaps() ? "resting: slower CPU, Wi-Fi naps" : "resting: slower CPU") : "on - rests after 2 quiet minutes (looking here keeps it awake)"));
     l.push_back(std::string("    Wi-Fi       ") + (wifiOn ? "connected" : gSet.ssid.length() ? "searching" : "idle"));
 #ifdef TIDYOS_HTML5
     l.push_back(std::string("    Browser     ") + (screenViewer() ? "connected" : "none"));
@@ -3707,26 +3708,26 @@ void deskNewsSet(bool on);   // desk_panel.h
 class SwitchesApp : public AppFrame {
 public:
   static AppFrame * inst;
-  static const int N = 7;
+  static const int N = 8;
   uiButton * sw[N];
   uiLabel  * note[N];
   uiLabel  * sdInfo, * mem;
 
   SwitchesApp() : AppFrame("Switches", Point(110, 2), Size(420, 456), &inst) {
-    static const char * names[N] = { "SD card", "Wireless mesh", "Blue light", "OLED sleep", "OLED screen", "News", "CPU graph" };
+    static const char * names[N] = { "SD card", "Wireless mesh", "Blue light", "OLED sleep", "OLED screen", "News", "CPU graph", "Power saving" };
     for (int i = 0; i < N; ++i) {
-      int y = cy + 4 + (i ? 20 : 0) + i * 52;       // (room under the SD card for its free space)
+      int y = cy + 4 + (i ? 20 : 0) + i * 46;       // (room under the SD card for its free space)
       auto l = label(names[i], cx + 4, y + 5, 200, 24);
       l->labelStyle().textFont = &FONT_std_18;
-      sw[i] = button("", cx + 270, y, 130, 30);
+      sw[i] = button("", cx + 270, y, 130, 28);
       sw[i]->buttonStyle().textFont = &FONT_std_18;
       sw[i]->onClick = [this, i]() { flip(i); };
-      note[i] = label("", cx + 4, y + 32, 400, 18);
+      note[i] = label("", cx + 4, y + 29, 400, 16);
       note[i]->labelStyle().textFont = &FONT_std_12;
     }
-    sdInfo = label("", cx + 4, cy + 4 + 50, 400, 18);
+    sdInfo = label("", cx + 4, cy + 4 + 46, 400, 16);
     sdInfo->labelStyle().textFont = &FONT_std_12;
-    mem = label("", cx + 4, cy + 4 + 20 + N * 52 + 4, 400, 18);
+    mem = label("", cx + 4, cy + 4 + 20 + N * 46 + 4, 400, 18);
     mem->labelStyle().textFont = &FONT_std_12;
     refresh();
     startTimer(1000);
@@ -3766,6 +3767,9 @@ public:
       deskNewsSet(gSet.newsOn);
     } else if (i == 6) {
       gSet.cpuGraph = !gSet.cpuGraph;
+      settingsSave();
+    } else if (i == 7) {
+      gSet.eco = !gSet.eco;
       settingsSave();
     } else {
       if (!gSet.oledOn && ramFree() < 15000) {
@@ -3813,6 +3817,8 @@ public:
     set(note[5], gSet.newsOn ? "Headlines take turns on the desktop panel." : "Off: no headlines on the desktop panel.");
     show(6, gSet.cpuGraph, "ON", "OFF");
     set(note[6], gSet.cpuGraph ? "The last 40 s of CPU use, by the clock. Click it for Task Manager." : "Off: no CPU box by the clock.");
+    show(7, gSet.eco, "ON", "OFF");
+    set(note[7], !gSet.eco ? "Off: always full speed (runs warmer)." : ecoActive() ? "Resting now: slower CPU, Wi-Fi naps. Any key or click wakes it." : "Rests after 2 quiet minutes: slower CPU, Wi-Fi naps. Runs cooler.");
     char b[80];
     snprintf(b, sizeof(b), "Free memory now: %u KB   (switches are remembered)", (unsigned)(ramFree() / 1024));
     set(mem, b);

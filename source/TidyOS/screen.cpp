@@ -949,6 +949,7 @@ static void screenTask(void *)
     }
     // (no DNS server: the hotspot has no captive portal, see apStart. Polling the never-started one
     //  flooded the serial log with "parsePacket(): could not receive data: 9" and wasted time.)
+    ecoPoll();                           // power saving: rest after 2 quiet minutes, wake on input
     if (s_listening) pollHttp();
     if (s_view) {
       if (!s_ws.connected() || !pollInput(s_ws)) { dropViewer(); Serial.println("[TidyOS] browser left"); }
