@@ -152,7 +152,12 @@ public:
     forEachEntry(dir, [&](const char *, bool) { ++n; return true; });
     return n;
   }
-  void setDir(const std::string & d) { if (d != dir) marked.clear(); dir = d; top = 0; sel = -1; count = countAll(); repaint(); }
+  // the rows on show, kept between repaints: reading the folder and every file's size from the storage for
+  // each repaint made the list flash two or three times (a second or two) after a move or a closed dialog
+  struct Row { std::string nm; bool dir; long sz; };
+  std::vector<Row> shown;
+  int shownTop = -1, shownRows = 0;
+  void setDir(const std::string & d) { if (d != dir) marked.clear(); dir = d; top = 0; sel = -1; count = countAll(); shownTop = -1; repaint(); }
   void scroll(int by) { int t = imax(0, imin(count - rows(), top + by)); if (t != top) { top = t; repaint(); } }
 
   void processEvent(uiEvent * e) override {
@@ -166,7 +171,19 @@ public:
         cv->fillRectangle(cr);
         // walk the folder once for the visible rows
         int skip = top, row = 0, idx = 0;
-        auto drawRow = [&](const char * nm, bool isDir) {
+        if (shownTop != top || shownRows != rows()) {       // (re)read the rows on show, once
+          shown.clear();
+          int sk = top, want = rows();
+          if (hasUp()) { if (sk > 0) --sk; else shown.push_back({ "..", true, -1 }); }
+          forEachEntry(dir, [&](const char * nm, bool dirp) {
+            if ((int)shown.size() >= want) return false;
+            if (sk > 0) { --sk; return true; }
+            shown.push_back({ nm, dirp, dirp ? -1 : fileSize(joinPath(dir.c_str(), nm).c_str()) });
+            return true;
+          });
+          shownTop = top; shownRows = want;
+        }
+        auto drawRow = [&](const char * nm, bool isDir, long sz) {
           int y = cr.Y1 + row * RH;
           bool mk = multi && !isDir && isMarked(nm);
           bool s = multi ? mk : idx == sel;
@@ -180,7 +197,6 @@ public:
           // the size, on the right (files only)
           int nameRight = cr.X2 - 6;
           if (!isDir) {
-            long sz = fileSize(joinPath(dir.c_str(), nm).c_str());
             if (sz >= 0) {
               char z[16];
               if (sz < 1024) snprintf(z, sizeof(z), "%ld B", sz);
@@ -198,14 +214,9 @@ public:
           cv->drawText(&FONT_std_14, cr.X1 + 6, y + 2, nmT.c_str());
           ++row;
         };
-        if (hasUp()) { if (skip > 0) --skip; else drawRow("..", true); ++idx; }
-        forEachEntry(dir, [&](const char * nm, bool dirp) {
-          if (row >= rows()) return false;
-          if (skip > 0) { --skip; ++idx; return true; }
-          drawRow(nm, dirp);
-          ++idx;
-          return true;
-        });
+        (void)skip;
+        idx = top;
+        for (auto & r : shown) { drawRow(r.nm.c_str(), r.dir, r.sz); ++idx; }
         if (count == 0 || (count == 1 && hasUp() && row <= 1)) {
           cv->setPenColor(T.shadow); cv->setBrushColor(T.win);
           cv->drawText(&FONT_std_12, cr.X1 + 6, cr.Y1 + row * RH + 4, "(no files here)");
