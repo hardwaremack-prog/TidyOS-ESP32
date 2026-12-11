@@ -177,10 +177,34 @@ std::string fitFlashName(const std::string & path)
   base = base.substr(0, LIM - dir.size() - ext.size());
   return std::string(FLASH_MOUNT) + dir + base + ext;
 }
+#include "seed_files.h"
+// The first time the internal storage is there: a few songs for Music and a picture for Pictures (made by
+// tools/mkseed.py from tools/seed/). Once only, remembered in the settings - delete them and they stay gone.
+static void seedFlashFiles()
+{
+  if (s_prefs.getUChar("seeded", 0) >= 1) return;
+  int made = 0;
+  for (const SeedFile & f : SEED_FILES) {
+    std::string p = fitFlashName(flashFolder(f.folder) + "/" + f.name);
+    if (fileSize(p.c_str()) >= 0) continue;                       // already there (yours wins)
+    int64_t total = 0, used = 0;
+    FileBrowser::getFSInfo(fabgl::DriveType::SPIFFS, 0, &total, &used);
+    if (total - used < (int64_t)f.size + 24 * 1024) break;        // keep room for your own files
+    FILE * o = fopen(p.c_str(), "wb");
+    if (!o) continue;
+    bool ok = fwrite(f.data, 1, f.size, o) == f.size;
+    ok = (fclose(o) == 0) && ok;
+    if (ok) ++made; else remove(p.c_str());
+  }
+  s_prefs.putUChar("seeded", 1);
+  if (made) Serial.printf("[TidyOS] first start: put %d songs and pictures in the internal storage\n", made);
+}
+
 static void makeFlashFolders()
 {
   if (!gFlashMounted) return;
   for (const char * n : { "Docs", "Music", "Pictures" }) flashFolder(n);
+  seedFlashFiles();
 }
 
 // file names are UTF-8 ("é" is two bytes); TidyOS's fonts have the Latin-1 letters, one byte each. Anything
