@@ -3818,7 +3818,7 @@ public:
     show(6, gSet.cpuGraph, "ON", "OFF");
     set(note[6], gSet.cpuGraph ? "The last 40 s of CPU use, by the clock. Click it for Task Manager." : "Off: no CPU box by the clock.");
     show(7, gSet.eco, "ON", "OFF");
-    set(note[7], !gSet.eco ? "Off: always full speed (runs warmer)." : ecoActive() ? "Resting now: slower CPU, Wi-Fi naps. Any key or click wakes it." : "Rests after 2 quiet minutes: slower CPU, Wi-Fi naps. Runs cooler.");
+    set(note[7], !gSet.eco ? "Off: always full speed. On: rests when quiet, runs cooler." : ecoActive() ? "Resting now: slower CPU, Wi-Fi naps. Any key or click wakes it." : "Rests after 2 quiet minutes: slower CPU, Wi-Fi naps. Runs cooler.");
     char b[80];
     snprintf(b, sizeof(b), "Free memory now: %u KB   (switches are remembered)", (unsigned)(ramFree() / 1024));
     set(mem, b);
