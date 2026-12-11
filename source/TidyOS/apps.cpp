@@ -1691,7 +1691,7 @@ public:
     std::string p = selPath();
     const char * e = fileExt(p.c_str());
     if (!strcasecmp(e, "csv") || !strcasecmp(e, "tsv") || !strcasecmp(e, "xlsx")) openTidy(p.c_str());
-    else if (!strcmp(e, "bmp") || !strcmp(e, "jpg") || !strcmp(e, "jpeg")) openPictures(p.c_str());
+    else if (!strcasecmp(e, "png") || !strcasecmp(e, "bmp") || !strcasecmp(e, "jpg") || !strcasecmp(e, "jpeg")) openPictures(p.c_str());
     else if (isMusicFileName(p.c_str())) openMusicFile(p.c_str());
     else openNeat(p.c_str());
   }
