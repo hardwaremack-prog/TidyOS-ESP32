@@ -62,7 +62,7 @@ void settingsLoad()
   gSet.fileShare = s_prefs.getBool("share", false);
   gSet.sdOn      = s_prefs.getBool("sdon", false);
   gSet.meshOn    = s_prefs.getBool("mesh", false);
-  gSet.ledOn     = s_prefs.getBool("led", false);
+  gSet.ledOn     = s_prefs.getBool("led", true);
   gSet.oledSleep = s_prefs.getBool("oledslp", true);
   gSet.oledOn    = true;                       // the OLED is always on after a restart (Switches can turn it off till the next one)
   gSet.newsOn    = s_prefs.getBool("newson", true);
