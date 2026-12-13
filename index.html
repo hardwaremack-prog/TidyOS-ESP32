@@ -33,6 +33,9 @@
   .switch small { display:block; font-size:.78rem; font-weight:400; opacity:.85; }
   .edition { background:#eef6ff; border-left:4px solid var(--accent); padding:10px 14px; margin:0 0 14px; }
   body.html5 .vga-only, body.vga .html5-only { display:none; }
+  body:not(.pro) .pro-only, body.pro .esp-only { display:none; }
+  .switch.boards { flex-wrap:wrap; }
+  .switch.boards button { min-width:128px; }
   /* backup / restore / erase, console, shrink (from Tidy Pro Plus's flasher) */
   .btn { font:inherit; font-weight:600; padding:9px 16px; background:var(--accent); color:#fff; border:2px solid #000; box-shadow:3px 3px 0 #000; cursor:pointer; }
   .btn.alt { background:#fff; color:#111; }
@@ -87,15 +90,30 @@
 <main>
   <div class="card">
     <h2>1. Install</h2>
-    <p><b>Pick where the screen goes:</b></p>
-    <div class="switch" role="radiogroup" aria-label="Edition">
+    <p><b>Pick your board:</b></p>
+    <div class="switch boards" role="radiogroup" aria-label="Board">
+      <button id="bd-nodemcu" class="on" role="radio" aria-checked="true">NodeMCU ESP32<small>TidyOS</small></button>
+      <button id="bd-v3" role="radio" aria-checked="false">Heltec V3<small>TidyOS Pro</small></button>
+      <button id="bd-v4" role="radio" aria-checked="false">Heltec V4<small>TidyOS Pro</small></button>
+      <button id="bd-xiao" role="radio" aria-checked="false">Seeed XIAO ESP32S3<small>TidyOS Pro + VGA</small></button>
+    </div>
+    <div class="pro-only">
+      <p class="edition"><b>TidyOS Pro</b> is TidyOS for boards with a 900 MHz LoRa radio: the same desktop in your web browser, plus the 900 MHz tools. This button installs the newest build from <a href="https://hardwaremack-prog.github.io/Tidy-Pro-Plus/">Tidy Pro Plus</a>.</p>
+      <p class="edition" id="pro-v3" hidden><b>Heltec V3:</b> 8 MB board. TidyOS Pro, with about 4.4 MB left for your files.</p>
+      <p class="edition" id="pro-v4" hidden><b>Heltec V4:</b> TidyOS Pro only. <b>If this board dual-boots with The Shelf, this replaces The Shelf.</b> To keep both, or to pick the pieces, use the <a href="https://hardwaremack-prog.github.io/Tidy-Pro-Plus/">Tidy Pro Plus flasher</a> instead. (V4-R8 and V4 MMC boards: use that page too.)</p>
+      <p class="edition" id="pro-xiao" hidden><b>Seeed XIAO ESP32S3 + Wio-SX1262 kit:</b> TidyOS Pro with a VGA monitor (8 colours) and a Bluetooth keyboard and mouse next to the browser desktop, with about 3.9 MB left for your files.</p>
+      <p>Plug the board into this computer with a USB <i>data</i> cable, then click the button. Works in <b>Chrome or Edge</b> on a computer. No port in the list? Hold <b>PRG</b> (XIAO: <b>B</b>) while you plug it in.</p>
+      <p class="note">Wiring, first start and the rest of the guide for these boards are on the <a href="https://hardwaremack-prog.github.io/Tidy-Pro-Plus/">Tidy Pro Plus page</a>. The guide further down this page is for the NodeMCU ESP32.</p>
+    </div>
+    <p class="esp-only"><b>Pick where the screen goes:</b></p>
+    <div class="switch esp-only" role="radiogroup" aria-label="Edition">
       <button id="ed-vga" class="on" role="radio" aria-checked="true">VGA<small>monitor + Bluetooth</small></button>
       <button id="ed-html5" role="radio" aria-checked="false">HTML5<small>in your web browser</small></button>
     </div>
-    <p class="edition vga-only"><b>Note:</b> the VGA edition is frozen at version 2.6.8 and no longer updated. New features go into the HTML5 edition.</p>
-    <p class="edition vga-only"><b>VGA edition:</b> the desktop shows on a VGA monitor wired to the board with resistors. Use a Bluetooth LE keyboard and mouse.</p>
-    <p class="edition html5-only"><b>HTML5 edition:</b> no monitor or resistors needed. The desktop shows in a web browser on any phone, tablet or PC on your Wi-Fi, and that browser is the keyboard and mouse. Bluetooth is off to leave more memory for apps.</p>
-    <p>Plug your NodeMCU ESP32 into this computer with USB, then click the button. Works in <b>Chrome or Edge</b> on a computer.</p>
+    <p class="edition vga-only esp-only"><b>Note:</b> the VGA edition is frozen at version 2.6.8 and no longer updated. New features go into the HTML5 edition.</p>
+    <p class="edition vga-only esp-only"><b>VGA edition:</b> the desktop shows on a VGA monitor wired to the board with resistors. Use a Bluetooth LE keyboard and mouse.</p>
+    <p class="edition html5-only esp-only"><b>HTML5 edition:</b> no monitor or resistors needed. The desktop shows in a web browser on any phone, tablet or PC on your Wi-Fi, and that browser is the keyboard and mouse. Bluetooth is off to leave more memory for apps.</p>
+    <p class="esp-only">Plug your NodeMCU ESP32 into this computer with USB, then click the button. Works in <b>Chrome or Edge</b> on a computer.</p>
     <p><span id="installer"><button id="install-label">Install TidyOS (VGA)</button></span>
       <label class="ins-erase"><input type="checkbox" id="insErase"> Erase device first (fresh start)</label>
       <label class="ins-erase">Speed <select id="insSpeed">
@@ -105,12 +123,12 @@
         <option value="921600">921600 (fastest, about 30 s)</option>
       </select></label></p>
     <div class="fb-status" id="insStatus" hidden><div class="fb-bar"><div id="insFill"></div></div><div id="insMsg"></div></div>
-    <div class="edition"><b>Won't connect by itself?</b> The installer waits up to <b>90 seconds</b> for the board: while it says <i>Waiting for the board</i>, press and <b>hold BOOT</b>
+    <div class="edition esp-only"><b>Won't connect by itself?</b> The installer waits up to <b>90 seconds</b> for the board: while it says <i>Waiting for the board</i>, press and <b>hold BOOT</b>
       (tap <b>EN</b> / RST while still holding it if it doesn't start), and keep holding until it says <i>Connected</i>.
       <br><span class="note">Need this every time? A 10 µF capacitor from <b>EN</b> to <b>GND</b> usually fixes the board's automatic install mode for good (+ side to EN).</span></div>
-    <p class="note"><b>From 1.8 on you can also update inside TidyOS:</b> Settings → Check for updates (needs the SD card).</p>
-    <p class="note"><b>3.4.0 and later:</b> the board's own storage grows from 576 KB to 896 KB. Installing it over an older version wipes the files on the board's internal flash once (the installer asks first); Wi-Fi, settings and the SD card are kept, and <b>Erase device first</b> isn't needed.</p>
-    <p class="note"><b>Updating?</b> Leave <b>Erase device first</b> unticked: your Wi-Fi, settings and files stay. Tick it for a fresh start, or when switching between VGA and HTML5.</p>
+    <p class="note esp-only"><b>From 1.8 on you can also update inside TidyOS:</b> Settings → Check for updates (needs the SD card).</p>
+    <p class="note esp-only"><b>3.4.0 and later:</b> the board's own storage grows from 576 KB to 896 KB. Installing it over an older version wipes the files on the board's internal flash once (the installer asks first); Wi-Fi, settings and the SD card are kept, and <b>Erase device first</b> isn't needed.</p>
+    <p class="note"><b>Updating?</b> Leave <b>Erase device first</b> unticked: your Wi-Fi, settings and files stay. Tick it for a fresh start, or when switching between VGA and HTML5 (or putting TidyOS Pro on a board that ran something else).</p>
   </div>
 
   <div class="card html5-only" id="files">
@@ -315,25 +333,48 @@
     vga:   { manifest: 'manifest.json',       label: 'Install TidyOS (VGA)' },
     html5: { manifest: 'manifest-html5.json', label: 'Install TidyOS (HTML5)' },
   };
-  function setEdition(e) {
-    document.body.className = e;
+  // Board switch: the NodeMCU ESP32 gets TidyOS from this repo; the Heltec V3 / V4 and the Seeed XIAO ESP32S3
+  // get TidyOS Pro, straight from the Tidy Pro Plus repo's page (always its newest build).
+  const PRO = 'https://hardwaremack-prog.github.io/Tidy-Pro-Plus/';
+  const BOARDS = {
+    v3:   { manifest: PRO + 'manifest-pro-v3-install.json',   name: 'Heltec V3',    mb: 8 },
+    v4:   { manifest: PRO + 'manifest-pro-v4.json',           name: 'Heltec V4',    mb: 16 },
+    xiao: { manifest: PRO + 'manifest-pro-xiao-install.json', name: 'XIAO ESP32S3', mb: 8 },
+  };
+  let edition = 'vga', board = 'nodemcu';
+  window.tidyBoard = () => BOARDS[board] ? Object.assign({ id: board }, BOARDS[board]) : null;
+  function apply() {
+    const pro = BOARDS[board], e = edition, bd = board;
+    document.body.className = (pro ? 'html5 pro' : e);
+    const man = pro ? pro.manifest : ED[e].manifest, label = pro ? 'Install TidyOS Pro (' + pro.name + ')' : ED[e].label;
     const inst = document.getElementById('installer');
-    inst.setAttribute('manifest', ED[e].manifest);
-    inst.manifest = ED[e].manifest;
-    document.getElementById('install-label').textContent = ED[e].label;
-    fetch(ED[e].manifest, { cache: 'no-store' }).then(r => r.json()).then(j => {      // which version it installs
-      if (document.body.className === e && j.version) document.getElementById('install-label').textContent = ED[e].label + ' ' + j.version;
+    inst.setAttribute('manifest', man);
+    inst.manifest = man;
+    document.getElementById('install-label').textContent = label;
+    fetch(man, { cache: 'no-store' }).then(r => r.json()).then(j => {      // which version it installs
+      if (board === bd && edition === e && j.version) document.getElementById('install-label').textContent = label + ' ' + j.version;
     }).catch(() => {});
     for (const k of Object.keys(ED)) {
       const b = document.getElementById('ed-' + k);
       b.classList.toggle('on', k === e);
       b.setAttribute('aria-checked', k === e);
     }
-    history.replaceState(null, '', e === 'html5' ? '#html5' : location.pathname);
+    for (const k of ['nodemcu', 'v3', 'v4', 'xiao']) {
+      const b = document.getElementById('bd-' + k);
+      b.classList.toggle('on', k === bd);
+      b.setAttribute('aria-checked', k === bd);
+      const n = document.getElementById('pro-' + k); if (n) n.hidden = k !== bd;
+    }
+    history.replaceState(null, '', pro ? '#' + bd : e === 'html5' ? '#html5' : location.pathname);
   }
+  function setEdition(e) { edition = e; apply(); }
+  function setBoard(b) { board = b; apply(); }
   document.getElementById('ed-vga').onclick = () => setEdition('vga');
   document.getElementById('ed-html5').onclick = () => setEdition('html5');
-  setEdition(location.hash === '#html5' ? 'html5' : 'vga');
+  for (const k of ['nodemcu', 'v3', 'v4', 'xiao']) document.getElementById('bd-' + k).onclick = () => setBoard(k);
+  const h0 = location.hash.slice(1);
+  if (BOARDS[h0]) { edition = 'html5'; board = h0; } else if (h0 === 'html5') edition = 'html5';
+  apply();
 </script>
 <script>
 // ---- Copy files over USB: talks to TidyOS's "!fs" serial commands (serialfs.cpp) with Web Serial
@@ -820,11 +861,14 @@ $('install-label').onclick = async () => {
   const btn = $('install-label'); btn.disabled = true; busy(true);
   try {
     const man = $('installer').getAttribute('manifest') || 'manifest.json';
-    show('Getting TidyOS…', 0);
-    const m = await (await fetch(man, { cache: 'no-store' })).json();
+    const pro = window.tidyBoard ? window.tidyBoard() : null, OS = pro ? 'TidyOS Pro' : 'TidyOS';   // a Heltec / XIAO: TidyOS Pro from the Tidy Pro Plus page
+    const manUrl = new URL(man, location.href);
+    show('Getting ' + OS + '…', 0);
+    const m = await (await fetch(manUrl, { cache: 'no-store' })).json();
     const parts = m.builds[0].parts, files = [];
+    let proOk = false;
     for (const p of parts) {
-      const r = await fetch(p.path, { cache: 'no-store' });
+      const r = await fetch(new URL(p.path, manUrl), { cache: 'no-store' });
       if (!r.ok) throw new Error("Couldn't download " + p.path);
       const d = new Uint8Array(await r.arrayBuffer());
       let bin = '';
@@ -842,11 +886,21 @@ $('install-label').onclick = async () => {
     for (let k = 0; ; k++) {
       try {
         c = await connect(port, SPEEDS[k]); usedSpeed = SPEEDS[k];
-        if (!/ESP32/.test(String(c.chip)) || /S2|S3|C3|C6|H2/.test(String(c.chip))) { const x = new Error(`This is an ${c.chip}: TidyOS here is for the original ESP32 (NodeMCU-32S)`); x.plain = true; throw x; }
+        const stop = t => { const x = new Error(t); x.plain = true; throw x; };
+        if (pro) {
+          if (!/S3/.test(String(c.chip))) stop(`This is an ${c.chip}, not a ${pro.name} (those have an ESP32-S3). For a NodeMCU ESP32 pick NodeMCU ESP32 above. Nothing was written.`);
+          if (pro.mb === 8 && c.bytes >= 16 * 1048576) stop(`This board has ${mb(c.bytes)} of flash: that's a Heltec V4, not a ${pro.name}. Pick Heltec V4 above. Nothing was written.`);
+          if (c.bytes < pro.mb * 1048576) stop(`This board has ${mb(c.bytes)} of flash, but the ${pro.name} build needs ${pro.mb} MB` + (pro.id === 'v4' ? ': an 8 MB board is a Heltec V3 or a XIAO ESP32S3, so pick that above' : '') + '. Nothing was written.');
+          if (pro.id === 'v4' && !proOk) {
+            show('Please read the box that opened.', 0);
+            if (!confirm('This puts TidyOS Pro alone on the Heltec V4.\n\nIf this board dual-boots with The Shelf, The Shelf is replaced. To keep both, click Cancel and use the Tidy Pro Plus flasher instead.\n\nInstall TidyOS Pro only?')) stop('Not installed - your board is unchanged.');
+            proOk = true;
+          }
+        } else if (!/ESP32/.test(String(c.chip)) || /S2|S3|C3|C6|H2/.test(String(c.chip))) stop(`This is an ${c.chip}: TidyOS here is for the original ESP32 (NodeMCU-32S). For a Heltec V3 / V4 or a XIAO ESP32S3, pick that board above`);
         const erase = $('insErase').checked, t0 = Date.now();
         // a release that moves the board's own storage (3.4.0: 576 KB -> 896 KB) wipes the files on it once:
         // look at the board's flash layout, and say so before going on (Wi-Fi and settings are kept either way)
-        if (!erase && !layoutOk) {
+        if (!pro && !erase && !layoutOk) {
           let oldStore = -1;
           try {
             const pt = await c.loader.readFlash(0x8000, 0xC00);
@@ -874,7 +928,7 @@ $('install-label').onclick = async () => {
           fileArray: files, flashSize: 'keep', flashMode: 'keep', flashFreq: 'keep', eraseAll: erase, compress: true,
           reportProgress: (i, w) => {
             const done_ = before[i] + w, s = (Date.now() - t0) / 1000, left = done_ ? s * (total - done_) / done_ : 0;
-            show(`Installing TidyOS ${m.version}: ${Math.round(done_ / total * 100)}%` + (done_ > 65536 ? ` · about ${Math.ceil(left)} s left` : ''), done_ / total);
+            show(`Installing ${OS} ${m.version}: ${Math.round(done_ / total * 100)}%` + (done_ > 65536 ? ` · about ${Math.ceil(left)} s left` : ''), done_ / total);
           },
         });
         break;
@@ -886,7 +940,7 @@ $('install-label').onclick = async () => {
       }
     }
     const erase = $('insErase').checked;
-    show(`TidyOS ${m.version} installed (at ${usedSpeed}) - the board is restarting.` + (erase ? ' It starts fresh: set up Wi-Fi again.' : ' Your Wi-Fi, settings and files are kept.'), 1);
+    show(`${OS} ${m.version} installed (at ${usedSpeed}) - the board is restarting.` + (erase ? ' It starts fresh: set up Wi-Fi again.' : ' Your Wi-Fi, settings and files are kept.'), 1);
   } catch (e) { show(friendly(e)); }
   finally { if (c) await done(c); busy(false); btn.disabled = false; }
 };
